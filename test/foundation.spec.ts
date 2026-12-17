@@ -1,0 +1,61 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Api, call, db, kill, startApi, workspace } from './helpers.js';
+
+describe('foundation endpoints', () => {
+  let api: Api;
+  beforeAll(async () => (api = await startApi()));
+  afterAll(() => kill(api.proc));
+
+  it('T11a: create, move with history, optimistic If-Match, same-stage no-op', async () => {
+    const { ws, stages } = await workspace(0);
+    const other = await workspace(0);
+    const created = await call(api, 'POST', '/opportunities', ws, { stageId: stages[0], name: 'Acme', valueCents: 125_000, ownerId: randomUUID() });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ stageId: stages[0], version: 1, status: 'open' });
+
+    const foreign = await call(api, 'POST', '/opportunities', ws, { stageId: other.stages[0], name: 'X', valueCents: 1, ownerId: randomUUID() });
+    expect(foreign.status).toBe(422);
+
+    const id = created.body.id;
+    const moved = await call(api, 'PATCH', `/opportunities/${id}/stage`, ws, { stageId: stages[3] }, { 'if-match': '1' });
+    expect(moved.status).toBe(200);
+    expect(moved.body).toMatchObject({ stageId: stages[3], version: 2, fromStageId: stages[0] });
+
+    const stale = await call(api, 'PATCH', `/opportunities/${id}/stage`, ws, { stageId: stages[4] }, { 'if-match': '1' });
+    expect(stale.status).toBe(409);
+    const noop = await call(api, 'PATCH', `/opportunities/${id}/stage`, ws, { stageId: stages[3] });
+    expect(noop.status).toBe(200);
+    expect(noop.body.version).toBe(2);
+
+    const history = await db.query('SELECT from_stage_id, to_stage_id, bulk_job_id FROM stage_transitions WHERE opportunity_id = $1', [id]);
+    expect(history.rows).toEqual([{ from_stage_id: stages[0], to_stage_id: stages[3], bulk_job_id: null }]);
+
+    expect((await call(api, 'PATCH', `/opportunities/${id}/stage`, other.ws, { stageId: other.stages[1] })).status).toBe(404);
+  });
+
+  it('T11b: keyset pagination returns every row once, newest first, and stays inside the workspace', async () => {
+    const { ws, stages } = await workspace(0);
+    await db.query(
+      `INSERT INTO opportunities (workspace_id, stage_id, name, value_cents, owner_id)
+       SELECT $1, $2, 'Deal ' || g, g, gen_random_uuid() FROM generate_series(1, 120) g`,
+      [ws, stages[2]],
+    );
+    const seen: number[] = [];
+    let cursor: number | null = null;
+    do {
+      const page: { body: { items: { id: number }[]; nextCursor: number | null } } = await call(
+        api, 'GET', `/stages/${stages[2]}/opportunities?limit=50${cursor ? `&cursor=${cursor}` : ''}`, ws,
+      );
+      seen.push(...page.body.items.map((o) => o.id));
+      cursor = page.body.nextCursor;
+    } while (cursor);
+    expect(seen).toHaveLength(120);
+    expect(new Set(seen).size).toBe(120);
+    expect(seen).toEqual([...seen].sort((x, y) => y - x));
+
+    const intruder = await workspace(0);
+    expect((await call(api, 'GET', `/stages/${stages[2]}/opportunities`, intruder.ws)).body.items).toEqual([]);
+    expect((await call(api, 'GET', `/stages/${stages[2]}/opportunities`, 'not-a-uuid')).status).toBe(400);
+  });
+});

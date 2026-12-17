@@ -1,10 +1,14 @@
+import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { config } from '../src/config.js';
 
-const MIGRATIONS_DIR = join(import.meta.dirname, '..', '..', 'migrations');
+// Works both from source (scripts/) and compiled output (dist/scripts/).
+const MIGRATIONS_DIR = [join(import.meta.dirname, '..', 'migrations'), join(import.meta.dirname, '..', '..', 'migrations')].find(
+  (dir) => existsSync(dir),
+)!;
 
 async function ensureDatabase(url: string): Promise<void> {
   const target = new URL(url);
