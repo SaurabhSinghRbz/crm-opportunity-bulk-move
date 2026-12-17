@@ -76,7 +76,7 @@ Tests run against a real Postgres (`crm_test`, recreated each run) and real API 
 | T5 | SIGKILL **between a chunk and its COMMIT** → exactly the committed chunks survive; a new worker finishes; invariants hold | Chunk + cursor atomicity |
 | T6a/b | Manual edits after submit (before or racing the job) are never overwritten | Version compare-and-set |
 | T7 | Two worker processes on one job → no double processing | `FOR UPDATE SKIP LOCKED` job lock |
-| T8a/b | A small tenant finishes while a 31k job runs; a workspace never runs two jobs at once | Round-robin claim; partial unique index |
+| T8a/b | A small tenant finishes while a big job runs; a workspace runs its jobs one at a time, in submission order | Round-robin claim; partial unique index |
 | T9a–d | lock_timeout → `retrying` → completes; transient errors back off; permanent → `failed` at once; endless transient → `failed` at `MAX_ATTEMPTS` | Savepoint + backoff + attempt cap |
 | T10 | A dead worker shows as `stalled` from committed state | Derived health |
 | T11 | Foundation: create, move with history, `If-Match`, keyset pagination, tenant scoping | — |

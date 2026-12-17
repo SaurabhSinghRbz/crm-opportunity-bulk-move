@@ -58,6 +58,7 @@ GET /bulk-moves/:id ──► committed counters + derived health (never blocks:
 - **Manual first, then bulk:** the version has changed, so the job skips the row. The human edit stands.
 - **Bulk first, then manual:** the manual move runs after the chunk commits and wins as the latest write. A manual move that arrives while a chunk holds the row waits at most one chunk (about 500 rows, tens of milliseconds).
 - **Why the version and not just the stage?** An unchanged version also proves the row still matches the filter (status, owner and value are unchanged), so we never move a deal someone marked `lost` in the meantime. The cost is that a harmless edit, like a rename, also causes a skip. That's conservative, visible in `skipped`, and fixed by re-running.
+- **Plans don't depend on statistics.** The chunk reaches `opportunities` only by primary key, with no `workspace_id` predicate. The snapshot is already workspace-scoped and a row's workspace never changes. With that predicate, a brand-new tenant (no planner stats, estimated at 1 row) got a whole-workspace scan nested against the batch, which took 3.5–4 s per chunk. Tests caught it.
 - **No deadlocks:**
   - Within a workspace only one chunk runs at a time (the per-workspace cap plus the job lock).
   - Manual moves lock one row.
@@ -82,7 +83,7 @@ GET /bulk-moves/:id ──► committed counters + derived health (never blocks:
 
 | Mechanism | Where | Effect |
 |---|---|---|
-| One running job per workspace | Partial unique index `bulk_jobs_one_running_per_ws` | One tenant uses at most one worker slot; extra jobs wait as `queued` (the endpoint shows `waitingForWorkspaceSlot`) |
+| One running job per workspace, in submission order | Partial unique index `bulk_jobs_one_running_per_ws`; the claim takes a queued job only if it is its workspace's oldest active job | One tenant uses at most one worker slot; later jobs wait as `queued` (the endpoint shows `waitingForWorkspaceSlot`) and run first-in, first-out |
 | Round-robin claim | `ORDER BY last_progress_at NULLS FIRST` | The least-recently-served job goes next, so a 1k job isn't stuck behind a 50k job (tested with a single worker loop) |
 | Pacing (token bucket) | `next_run_at = now() + chunk / WS_ROWS_PER_SEC` | Caps rows/s per workspace. The worker doesn't sleep; it serves other workspaces in the gap |
 | Small chunks | `CHUNK_SIZE = 500` | Bounds row-lock hold time for interactive writers |
