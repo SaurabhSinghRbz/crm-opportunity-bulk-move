@@ -150,10 +150,10 @@ const isBrokenConnection = (err: Error) => !(err instanceof HttpException) && pg
 function health(j: ProgressRow): string {
   if (j.status === 'completed' || j.status === 'failed') return j.status;
   const now = j.db_now.getTime();
-  const due = j.next_run_at.getTime() <= now;
-  if (j.attempts > 0 && !due) return 'retrying';
-  const stallMs = config.stallAfterS * 1000;
-  if (j.status === 'queued') return !j.ws_busy && due && now - j.created_at.getTime() > stallMs ? 'stalled' : 'queued';
-  const lastMove = (j.last_progress_at ?? j.started_at ?? j.created_at).getTime();
-  return due && now - Math.max(lastMove, j.next_run_at.getTime()) > stallMs ? 'stalled' : 'progressing';
+  const dueSince = j.next_run_at.getTime();
+  const lastMove = (j.last_progress_at ?? j.created_at).getTime();
+  const waitingForSlot = j.status === 'queued' && j.ws_busy;
+  if (!waitingForSlot && dueSince <= now && now - Math.max(lastMove, dueSince) > config.stallAfterS * 1000) return 'stalled';
+  if (j.attempts > 0) return 'retrying';
+  return j.status === 'queued' ? 'queued' : 'progressing';
 }
