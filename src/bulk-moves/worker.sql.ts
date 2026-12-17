@@ -1,11 +1,13 @@
-// Least-recently-served job first gives round-robin across workspaces. The NOT EXISTS is an optimization;
-// the partial unique index bulk_jobs_one_running_per_ws is what guarantees one running job per workspace.
+// Least-recently-served job first gives round-robin across workspaces. A queued job is eligible only as its workspace's
+// oldest active job (FIFO even when SKIP LOCKED hides the head); bulk_jobs_one_running_per_ws enforces one running job.
 export const CLAIM = `
   SELECT j.id, j.workspace_id, j.target_stage_id, j.cursor_id
   FROM bulk_jobs j
   WHERE j.status IN ('queued', 'running') AND j.next_run_at <= now()
     AND (j.status = 'running' OR NOT EXISTS (
-          SELECT 1 FROM bulk_jobs r WHERE r.workspace_id = j.workspace_id AND r.status = 'running'))
+          SELECT 1 FROM bulk_jobs r
+          WHERE r.workspace_id = j.workspace_id AND r.status IN ('queued', 'running')
+            AND (r.status = 'running' OR (r.created_at, r.id) < (j.created_at, j.id))))
   ORDER BY j.last_progress_at NULLS FIRST, j.created_at
   LIMIT 1
   FOR UPDATE SKIP LOCKED`;
@@ -29,7 +31,9 @@ export const CHUNK = `
     UPDATE opportunities o
     SET stage_id = $4, version = o.version + 1, updated_at = now()
     FROM batch b
-    WHERE o.id = b.opportunity_id AND o.workspace_id = $5 AND o.version = b.expected_version
+    -- No workspace_id predicate: items were snapshotted per workspace, and it offered the planner a whole-tenant scan
+    -- whenever stats were missing (new tenant: rows=1), turning 500 pk lookups into a 31k x 500 nested loop.
+    WHERE o.id = b.opportunity_id AND o.version = b.expected_version
     RETURNING o.id, OLD.stage_id AS from_stage
   ), ins AS (
     INSERT INTO stage_transitions (workspace_id, opportunity_id, from_stage_id, to_stage_id, bulk_job_id)
