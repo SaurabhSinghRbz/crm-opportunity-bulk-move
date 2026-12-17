@@ -30,7 +30,8 @@ describe('tenant isolation and fairness', () => {
     const first = (await submit(api, ws, 'first', { targetStageId: stages[0] })).body;
     const second = (await submit(api, ws, 'second', { targetStageId: stages[1], filter: { stageId: stages[2] } })).body;
 
-    await startWorker({ WORKER_CONCURRENCY: 4, CHUNK_SIZE: 500 });
+    // Paced so the first job is observably running (~4 s); the started/finished check below holds at any speed.
+    await startWorker({ WORKER_CONCURRENCY: 4, CHUNK_SIZE: 500, WS_ROWS_PER_SEC: 5000 });
     const waiting = await waitFor(() => progress(api, ws, second.jobId), (p) => p.waitingForWorkspaceSlot || p.status === 'completed');
     expect(waiting.status).toBe('queued');
 
