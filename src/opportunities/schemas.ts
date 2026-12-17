@@ -11,7 +11,8 @@ export const createSchema = z
     stageId,
     name: z.string().trim().min(1).max(200),
     valueCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    status: z.enum(STATUSES).default('open'),
+    // won/lost come only from a closed stage; elsewhere a deal is open unless created as abandoned.
+    status: z.enum(['open', 'abandoned']).optional(),
     ownerId: uuid,
   })
   .strict();

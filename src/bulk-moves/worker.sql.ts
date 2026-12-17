@@ -1,3 +1,5 @@
+import { statusIn } from '../opportunities/status.sql.js';
+
 // Least-recently-served job first gives round-robin across workspaces. A queued job is eligible only as its workspace's
 // oldest active job (FIFO even when SKIP LOCKED hides the head); bulk_jobs_one_running_per_ws enforces one running job.
 export const CLAIM = `
@@ -29,7 +31,7 @@ export const CHUNK = `
     LIMIT $3
   ), moved AS (
     UPDATE opportunities o
-    SET stage_id = $4, version = o.version + 1, updated_at = now()
+    SET stage_id = $4, status = ${statusIn('$4', '$5', 'o.status')}, version = o.version + 1, updated_at = now()
     FROM batch b
     -- No workspace_id predicate: items were snapshotted per workspace, and it offered the planner a whole-tenant scan
     -- whenever stats were missing (new tenant: rows=1), turning 500 pk lookups into a 31k x 500 nested loop.

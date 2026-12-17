@@ -44,7 +44,7 @@ Every request needs `X-Workspace-Id: <uuid>`. Seeded workspaces:
 
 | Endpoint | Notes |
 |---|---|
-| `POST /opportunities` | `{ stageId, name, valueCents, ownerId, status? }` → 201 |
+| `POST /opportunities` | `{ stageId, name, valueCents, ownerId, status? }` → 201. `status` is `open` (default) or `abandoned`; a deal created in Closed Won or Closed Lost gets `won` or `lost` from its stage |
 | `PATCH /opportunities/:id/stage` | `{ stageId }`, optional `If-Match: <version>` → 200 (409 if stale) |
 | `GET /stages/:stageId/opportunities?cursor=&limit=` | Keyset pagination, newest first, `limit` ≤ 200 |
 | `POST /bulk-moves` | Header `Idempotency-Key` (required). Body `{ targetStageId, filter: { stageId?, ownerId?, status?, minValueCents?, maxValueCents?, createdFrom?, createdTo? } }` → **202** `{ jobId, status, total, statusUrl }` |
@@ -80,6 +80,7 @@ Tests run against a real Postgres (`crm_test`, recreated each run) and real API 
 | T9a–d | lock_timeout → `retrying` → completes; transient errors back off; permanent → `failed` at once; endless transient → `failed` at `MAX_ATTEMPTS` | Savepoint + backoff + attempt cap |
 | T10 | A dead worker shows as `stalled` from committed state | Derived health |
 | T11 | Foundation: create, move with history, `If-Match`, keyset pagination, tenant scoping | — |
+| T12a–c | Status follows stage on create, manual move and bulk move; the database rejects any mismatched row | Stage-outcome FK |
 
 ## Configuration (env)
 

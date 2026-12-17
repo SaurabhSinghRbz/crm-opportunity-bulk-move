@@ -130,6 +130,7 @@ GET /bulk-moves/:id ──► committed counters + derived health (never blocks:
 - **Money** is `value_cents bigint` in a single currency.
 - **The date filter** is `created_at`, half-open `[from, to)`.
 - **Over 50,000 matches is rejected,** never silently truncated.
-- **A bulk move changes the stage only, never the status.**
-- **Seeded status follows the stage:** Closed Won → `won`, Closed Lost → `lost`, every other stage → `open`. Keeping status in step with later moves is business automation, out of scope here.
+- **Status follows the stage.** Each stage has an `outcome` (`won`, `lost` or `none`):
+  - **Moves:** a create, manual move or bulk move into a won/lost stage sets that status, and moving out of one reopens the deal (`open`). `abandoned` is kept between ordinary stages.
+  - **Enforcement:** a composite FK `(workspace_id, stage_id, outcome) → stages` makes a mismatched row impossible from any write path, including raw SQL.
 - **`X-Workspace-Id` is trusted** (no auth, per the brief).
