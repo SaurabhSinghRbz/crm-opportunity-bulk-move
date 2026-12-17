@@ -72,7 +72,7 @@ async function seed(size: 'small' | 'large'): Promise<void> {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const size = process.argv[2];
   if (size !== 'small' && size !== 'large') throw new Error('usage: seed.js small|large');
   await seed(size);
