@@ -1,0 +1,39 @@
+{
+  "name": "highlevel-bulk-move",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRM opportunities with an idempotent, resumable, tenant-fair bulk stage move",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start:api": "node --env-file-if-exists=.env dist/src/main.js",
+    "start:worker": "node --env-file-if-exists=.env dist/src/worker.js",
+    "migrate": "node --env-file-if-exists=.env dist/scripts/migrate.js",
+    "seed:small": "node --env-file-if-exists=.env dist/scripts/seed.js small",
+    "seed:large": "node --env-file-if-exists=.env dist/scripts/seed.js large",
+    "verify-job": "node --env-file-if-exists=.env dist/scripts/verify-job.js",
+    "test": "npm run build && vitest run",
+    "bench:bulk": "node --env-file-if-exists=.env dist/bench/bulk-run.js",
+    "bench:interactive": "node --env-file-if-exists=.env dist/bench/interactive.js",
+    "bench:kill-resume": "node --env-file-if-exists=.env dist/bench/kill-resume.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.7.2",
+    "@nestjs/core": "^12.7.2",
+    "@nestjs/platform-fastify": "^12.7.2",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
