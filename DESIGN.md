@@ -131,4 +131,5 @@ GET /bulk-moves/:id ──► committed counters + derived health (never blocks:
 - **The date filter** is `created_at`, half-open `[from, to)`.
 - **Over 50,000 matches is rejected,** never silently truncated.
 - **A bulk move changes the stage only, never the status.**
+- **Seeded status follows the stage:** Closed Won → `won`, Closed Lost → `lost`, every other stage → `open`. Keeping status in step with later moves is business automation, out of scope here.
 - **`X-Workspace-Id` is trusted** (no auth, per the brief).

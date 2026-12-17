@@ -27,19 +27,23 @@ const INSERT_STAGES = `
   )
   SELECT array_agg(id ORDER BY position) AS ids FROM s`;
 
-// The LATERAL references g so its volatile random() calls run per row, not once.
+// Status follows the stage: closed stages carry their outcome, every other stage is still open.
+const WON = STAGE_NAMES.indexOf('Closed Won');
+const LOST = STAGE_NAMES.indexOf('Closed Lost');
+
+// The LATERAL references g so its volatile random() calls run per row, not once. b is the 0-based stage index.
 const INSERT_OPPORTUNITIES = `
   INSERT INTO opportunities (workspace_id, stage_id, name, value_cents, status, owner_id, created_at, updated_at)
   SELECT $1::uuid,
-         ($2::int[])[width_bucket(x.s, $3::float8[]) + 1],
+         ($2::int[])[x.b + 1],
          'Deal ' || g,
          (1000 * exp(random() * ln(10000)))::bigint,
-         (CASE WHEN x.r < 0.70 THEN 'open' WHEN x.r < 0.82 THEN 'won' WHEN x.r < 0.95 THEN 'lost' ELSE 'abandoned' END)::opp_status,
+         (CASE x.b WHEN ${WON} THEN 'won' WHEN ${LOST} THEN 'lost' ELSE 'open' END)::opp_status,
          md5($1::uuid::text || (1 + floor(random() * 50))::int)::uuid,
          x.c,
          x.c + random() * (now() - x.c)
   FROM generate_series(1, $4::int) g,
-       LATERAL (SELECT g AS _, random() AS s, random() AS r, now() - random() * interval '548 days' AS c) x`;
+       LATERAL (SELECT g AS _, width_bucket(random(), $3::float8[]) AS b, now() - random() * interval '548 days' AS c) x`;
 
 /** Creates 12 stages and n opportunities for one workspace. Returns stage ids in pipeline order. */
 export async function seedWorkspace(client: pg.ClientBase, ws: string, n: number): Promise<number[]> {
