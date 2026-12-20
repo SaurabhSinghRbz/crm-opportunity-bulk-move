@@ -2,7 +2,6 @@ import { ConflictException, Inject, Injectable, NotFoundException } from '@nestj
 import type pg from 'pg';
 import { PG } from '../db/db.module.js';
 import { type CreateOpportunity, encodeCursor } from './schemas.js';
-import { statusIn } from './status.sql.js';
 
 // Response shape; every query aliases the opportunity as o and its current stage as s.
 const COLS = `o.id, o.name, o.value_cents AS "valueCents", o.status, json_build_object('id', s.id, 'name', s.name) AS stage,
@@ -11,15 +10,15 @@ const COLS = `o.id, o.name, o.value_cents AS "valueCents", o.status, json_build_
 const INSERT = `
   WITH o AS (
     INSERT INTO opportunities (workspace_id, stage_id, name, value_cents, status, owner_id)
-    VALUES ($1, $2, $3, $4, ${statusIn('$2', '$1', `coalesce($5::opp_status, 'open')`)}, $6)
+    VALUES ($1, $2, $3, $4, coalesce($5::opp_status, 'open'), $6)
     RETURNING *
   )
   SELECT ${COLS} FROM o JOIN stages s ON s.id = o.stage_id`;
 
-// One round-trip: conditional move + status from the target stage + history row. OLD.* (PG18) avoids a read.
+// One round-trip: conditional move + history row. OLD.* (PG18) avoids a read.
 const MOVE = `
   WITH m AS (
-    UPDATE opportunities SET stage_id = $3, status = ${statusIn('$3', '$2', 'status')}, version = version + 1, updated_at = now()
+    UPDATE opportunities SET stage_id = $3, version = version + 1, updated_at = now()
     WHERE id = $1 AND workspace_id = $2 AND stage_id <> $3 AND ($4::int IS NULL OR version = $4)
     RETURNING *, OLD.stage_id AS from_stage_id
   ), t AS (
@@ -39,7 +38,7 @@ const LIST = `
   ORDER BY o.id DESC
   LIMIT $4 + 1`;
 
-const STAGES = `SELECT id, name, position, outcome FROM stages WHERE workspace_id = $1 ORDER BY position`;
+const STAGES = `SELECT id, name, position FROM stages WHERE workspace_id = $1 ORDER BY position`;
 
 type Opportunity = { id: number; version: number } & Record<string, unknown>;
 

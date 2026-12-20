@@ -37,16 +37,15 @@ describe('foundation endpoints', () => {
     expect((await call(api, 'PATCH', `/opportunities/${id}/stage`, other.ws, { stageId: other.stages[1] })).status).toBe(404);
   });
 
-  it('T11c: GET /stages returns only this workspace\'s pipeline, in order, with outcomes', async () => {
+  it('T11c: GET /stages returns only this workspace\'s pipeline, in order', async () => {
     const { ws, stages } = await workspace(0);
     const other = await workspace(0);
     const res = await call(api, 'GET', '/stages', ws);
     expect(res.status).toBe(200);
-    const items: { id: number; name: string; position: number; outcome: string }[] = res.body.items;
+    const items: { id: number; name: string; position: number }[] = res.body.items;
     expect(items.map((s) => s.id)).toEqual(stages);
     expect(items.map((s) => s.position)).toEqual(stages.map((_, i) => i + 1));
-    expect(items.find((s) => s.name === 'Closed Won')?.outcome).toBe('won');
-    expect(items.find((s) => s.name === 'Closed Lost')?.outcome).toBe('lost');
+    expect(items[0].name).toBe('New Lead');
     expect(items.some((s) => other.stages.includes(s.id))).toBe(false);
     expect((await call(api, 'GET', '/stages', randomUUID())).body.items).toEqual([]);
   });

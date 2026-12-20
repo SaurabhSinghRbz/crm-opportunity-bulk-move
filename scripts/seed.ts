@@ -21,14 +21,14 @@ export const SMALL_WS: [string, number][] = [
 
 const INSERT_STAGES = `
   WITH s AS (
-    INSERT INTO stages (workspace_id, position, name, outcome)
-    SELECT $1, p::smallint, n, CASE n WHEN 'Closed Won' THEN 'won' WHEN 'Closed Lost' THEN 'lost' ELSE 'none' END
+    INSERT INTO stages (workspace_id, position, name)
+    SELECT $1, p::smallint, n
     FROM unnest($2::text[]) WITH ORDINALITY AS t(n, p)
     RETURNING id, position
   )
   SELECT array_agg(id ORDER BY position) AS ids FROM s`;
 
-// Status follows the stage: closed stages carry their outcome, every other stage is still open.
+// Realistic seed data: deals in Closed Won are won, in Closed Lost lost, elsewhere open. Not enforced by the API.
 const WON = STAGE_NAMES.indexOf('Closed Won');
 const LOST = STAGE_NAMES.indexOf('Closed Lost');
 
