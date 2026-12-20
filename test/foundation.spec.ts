@@ -12,7 +12,7 @@ describe('foundation endpoints', () => {
     const other = await workspace(0);
     const created = await call(api, 'POST', '/opportunities', ws, { stageId: stages[0], name: 'Acme', valueCents: 125_000, ownerId: randomUUID() });
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({ stageId: stages[0], version: 1, status: 'open' });
+    expect(created.body).toMatchObject({ stage: { id: stages[0], name: 'New Lead' }, version: 1, status: 'open' });
 
     const foreign = await call(api, 'POST', '/opportunities', ws, { stageId: other.stages[0], name: 'X', valueCents: 1, ownerId: randomUUID() });
     expect(foreign.status).toBe(422);
@@ -20,13 +20,16 @@ describe('foundation endpoints', () => {
     const id = created.body.id;
     const moved = await call(api, 'PATCH', `/opportunities/${id}/stage`, ws, { stageId: stages[3] }, { 'if-match': '1' });
     expect(moved.status).toBe(200);
-    expect(moved.body).toMatchObject({ stageId: stages[3], version: 2, fromStageId: stages[0] });
+    expect(moved.body).toMatchObject({
+      stage: { id: stages[3] }, version: 2,
+      transition: { from: { id: stages[0], name: 'New Lead' }, to: { id: stages[3] } },
+    });
 
     const stale = await call(api, 'PATCH', `/opportunities/${id}/stage`, ws, { stageId: stages[4] }, { 'if-match': '1' });
     expect(stale.status).toBe(409);
     const noop = await call(api, 'PATCH', `/opportunities/${id}/stage`, ws, { stageId: stages[3] });
     expect(noop.status).toBe(200);
-    expect(noop.body.version).toBe(2);
+    expect(noop.body).toMatchObject({ version: 2, transition: null });
 
     const history = await db.query('SELECT from_stage_id, to_stage_id, bulk_job_id FROM stage_transitions WHERE opportunity_id = $1', [id]);
     expect(history.rows).toEqual([{ from_stage_id: stages[0], to_stage_id: stages[3], bulk_job_id: null }]);
@@ -56,14 +59,18 @@ describe('foundation endpoints', () => {
       [ws, stages[2]],
     );
     const seen: number[] = [];
-    let cursor: number | null = null;
+    let cursor: string | null = null;
+    let pages = 0;
     do {
-      const page: { body: { items: { id: number }[]; nextCursor: number | null } } = await call(
-        api, 'GET', `/stages/${stages[2]}/opportunities?limit=50${cursor ? `&cursor=${cursor}` : ''}`, ws,
+      const page: { body: { items: { id: number }[]; nextCursor: string | null } } = await call(
+        api, 'GET', `/stages/${stages[2]}/opportunities?limit=40${cursor ? `&cursor=${cursor}` : ''}`, ws,
       );
       seen.push(...page.body.items.map((o) => o.id));
       cursor = page.body.nextCursor;
+      pages++;
     } while (cursor);
+    // 120 rows / 40 = exactly 3 pages: limit + 1 means no trailing empty page.
+    expect(pages).toBe(3);
     expect(seen).toHaveLength(120);
     expect(new Set(seen).size).toBe(120);
     expect(seen).toEqual([...seen].sort((x, y) => y - x));
@@ -71,5 +78,6 @@ describe('foundation endpoints', () => {
     const intruder = await workspace(0);
     expect((await call(api, 'GET', `/stages/${stages[2]}/opportunities`, intruder.ws)).body.items).toEqual([]);
     expect((await call(api, 'GET', `/stages/${stages[2]}/opportunities`, 'not-a-uuid')).status).toBe(400);
+    expect((await call(api, 'GET', `/stages/${stages[2]}/opportunities?cursor=123`, ws)).status).toBe(400);
   });
 });

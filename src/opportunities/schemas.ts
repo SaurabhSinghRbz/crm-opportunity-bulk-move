@@ -26,7 +26,15 @@ export const ifMatchHeader = z
   .transform((s) => Number(s.replaceAll('"', '')))
   .optional();
 
+// Opaque to clients: they pass back the nextCursor they were given. Encodes the last id seen.
+export const encodeCursor = (lastId: number) => Buffer.from(`id:${lastId}`).toString('base64url');
+const cursor = z.string().max(64).transform((raw, ctx) => {
+  const m = /^id:(\d{1,15})$/.exec(Buffer.from(raw, 'base64url').toString());
+  if (!m) ctx.addIssue({ code: 'custom', message: 'invalid cursor: pass back nextCursor unchanged' });
+  return m ? Number(m[1]) : 0;
+});
+
 export const listQuery = z.object({
-  cursor: id.optional(),
+  cursor: cursor.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
