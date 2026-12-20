@@ -19,6 +19,12 @@ export class OpportunitiesController {
     return this.svc.move(ws, parse(idParam, id), stageId, parse(ifMatchHeader, ifMatch) ?? null);
   }
 
+  // The workspace's pipeline, so clients can discover stage ids for moves and bulk filters.
+  @Get('stages')
+  stages(@Workspace() ws: string) {
+    return this.svc.stages(ws);
+  }
+
   @Get('stages/:stageId/opportunities')
   list(@Workspace() ws: string, @Param('stageId') stageId: string, @Query() query: unknown) {
     const { cursor, limit } = parse(listQuery, query);

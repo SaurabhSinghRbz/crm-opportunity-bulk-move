@@ -32,6 +32,8 @@ const LIST = `
   ORDER BY id DESC
   LIMIT $4`;
 
+const STAGES = `SELECT id, name, position, outcome FROM stages WHERE workspace_id = $1 ORDER BY position`;
+
 type Opportunity = { id: number; stageId: number; version: number } & Record<string, unknown>;
 
 @Injectable()
@@ -60,5 +62,9 @@ export class OpportunitiesService {
   async list(ws: string, stageId: number, cursor: number | undefined, limit: number) {
     const { rows } = await this.db.query<Opportunity>(LIST, [ws, stageId, cursor ?? null, limit]);
     return { items: rows, nextCursor: rows.length === limit ? rows[rows.length - 1].id : null };
+  }
+
+  async stages(ws: string) {
+    return { items: (await this.db.query(STAGES, [ws])).rows };
   }
 }

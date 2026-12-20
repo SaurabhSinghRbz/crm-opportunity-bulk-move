@@ -13,7 +13,9 @@ info:
     **Stage ids** are per workspace. On a fresh database, workspace `…0002` has stages `1`–`12` in pipeline order:
     1 New Lead · 2 Contacted · 3 Qualified · 4 Demo Scheduled · 5 Proposal Sent · 6 Negotiation · 7 Contract Sent ·
     8 Verbal Commit · 9 Closed Won · 10 Closed Lost · 11 On Hold · 12 Nurture.
-    To look them up: `SELECT id, position, name FROM stages WHERE workspace_id = '<ws>' ORDER BY position`.
+    To look them up, call `GET /stages`. Owner ids come back as `ownerId` on every opportunity.
+
+    Workspaces, pipelines and owners are provisioned by other services; here the seed creates them and the API only uses their ids.
 
     **Status follows the stage:** moving into Closed Won makes a deal `won`, into Closed Lost `lost`;
     moving out of either reopens it (`open`). The database rejects any mismatch.
@@ -100,6 +102,37 @@ paths:
                 properties: { message: { type: string }, currentVersion: { type: integer } }
               example: { message: stale version, currentVersion: 3 }
         '422': { $ref: '#/components/responses/StageNotInWorkspace' }
+
+  /stages:
+    get:
+      tags: [Opportunities]
+      summary: List this workspace's stages (its pipeline)
+      description: In pipeline order. Use the ids as `stageId` / `targetStageId`; `outcome` shows which stages set won or lost.
+      parameters: [{ $ref: '#/components/parameters/WorkspaceId' }]
+      responses:
+        '200':
+          description: The pipeline
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        position: { type: integer }
+                        outcome: { type: string, enum: [none, won, lost] }
+              example:
+                items:
+                  - { id: 1, name: New Lead, position: 1, outcome: none }
+                  - { id: 2, name: Contacted, position: 2, outcome: none }
+                  - { id: 9, name: Closed Won, position: 9, outcome: won }
+                  - { id: 10, name: Closed Lost, position: 10, outcome: lost }
+        '400': { $ref: '#/components/responses/BadRequest' }
 
   /stages/{stageId}/opportunities:
     get:
