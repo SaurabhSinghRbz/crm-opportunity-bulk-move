@@ -118,10 +118,7 @@ Each mechanism has a test that fails when it is removed.
 - **Workspaces and money:** one pipeline per workspace; money in `value_cents`, single currency.
 - **Date filter:** applies to `created_at`, half-open `[from, to)`.
 - **Over 50,000 matches is rejected,** never truncated.
-- **Status follows the stage.**
-  - Each stage has an `outcome` (`won`, `lost`, `none`).
-  - Create, manual move and bulk move into a won/lost stage set that status; leaving one reopens the deal (`open`); `abandoned` survives moves between ordinary stages.
-  - A composite FK `(workspace_id, stage_id, outcome) → stages` makes a mismatch impossible from any write path.
+- **Status is a plain field** (`open` / `won` / `lost` / `abandoned`), set on create and usable as a bulk filter. Moves change only the stage; tying status to closed stages is product logic the brief doesn't ask for.
 - **Lists use cursor (keyset) pagination**, not page/offset: deep pages cost the same, and pages stay stable while deals move between stages.
 - **Workspaces, pipelines and owners are provisioned elsewhere** (seeded here). The API only uses their ids; `GET /stages` exists so clients can discover stage ids.
 - **`X-Workspace-Id` is trusted** (no auth, per the brief).

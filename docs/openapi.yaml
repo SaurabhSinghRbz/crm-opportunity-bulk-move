@@ -17,8 +17,7 @@ info:
 
     Workspaces, pipelines and owners are provisioned by other services; here the seed creates them and the API only uses their ids.
 
-    **Status follows the stage:** moving into Closed Won makes a deal `won`, into Closed Lost `lost`;
-    moving out of either reopens it (`open`). The database rejects any mismatch.
+    `status` is a field set on create (default `open`); a move changes only the stage.
 servers:
   - url: http://localhost:3000
     description: Local (docker compose up or npm run start:api)
@@ -35,8 +34,7 @@ paths:
       tags: [Opportunities]
       summary: Create an opportunity
       description: |
-        `status` may be `open` (default) or `abandoned`. A deal created in a Closed Won / Closed Lost stage
-        gets `won` / `lost` from the stage; `won`/`lost` can't be sent directly.
+        `status` is optional: `open` (default), `won`, `lost` or `abandoned`.
       parameters: [{ $ref: '#/components/parameters/WorkspaceId' }]
       requestBody:
         required: true
@@ -125,7 +123,7 @@ paths:
     get:
       tags: [Opportunities]
       summary: List this workspace's stages (its pipeline)
-      description: In pipeline order. Use the ids as `stageId` / `targetStageId`; `outcome` shows which stages set won or lost.
+      description: In pipeline order. Use the ids as `stageId` / `targetStageId`.
       parameters: [{ $ref: '#/components/parameters/WorkspaceId' }]
       responses:
         '200':
@@ -143,13 +141,12 @@ paths:
                         id: { type: integer }
                         name: { type: string }
                         position: { type: integer }
-                        outcome: { type: string, enum: [none, won, lost] }
               example:
                 items:
-                  - { id: 1, name: New Lead, position: 1, outcome: none }
-                  - { id: 2, name: Contacted, position: 2, outcome: none }
-                  - { id: 9, name: Closed Won, position: 9, outcome: won }
-                  - { id: 10, name: Closed Lost, position: 10, outcome: lost }
+                  - { id: 1, name: New Lead, position: 1 }
+                  - { id: 2, name: Contacted, position: 2 }
+                  - { id: 9, name: Closed Won, position: 9 }
+                  - { id: 10, name: Closed Lost, position: 10 }
         '400': { $ref: '#/components/responses/BadRequest' }
 
   /stages/{stageId}/opportunities:
@@ -308,7 +305,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         valueCents: { type: integer, minimum: 0, description: 'Money in cents: 500000 = $5,000.00' }
         ownerId: { type: string, format: uuid }
-        status: { type: string, enum: [open, abandoned], default: open }
+        status: { type: string, enum: [open, won, lost, abandoned], default: open }
 
     StageRef:
       type: object

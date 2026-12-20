@@ -20,9 +20,9 @@ cd crm-opportunity-bulk-move
 docker compose up --build
 ```
 
-This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite, and starts the API on `http://localhost:3000` (Swagger at `/docs`) and one worker. On a warm Docker cache everything is up and **21/21 tests** pass in about a minute. Postgres is exposed on host port **5433**.
+This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite, and starts the API on `http://localhost:3000` (Swagger at `/docs`) and one worker. On a warm Docker cache everything is up and **18/18 tests** pass in about a minute. Postgres is exposed on host port **5433**.
 
-Logs stream in the foreground, so the test results print as `test-1 | Tests 21 passed (21)`. To run in the background instead:
+Logs stream in the foreground, so the test results print as `test-1 | Tests 18 passed (18)`. To run in the background instead:
 
 ```bash
 docker compose up --build -d
@@ -64,16 +64,16 @@ Workspaces, pipelines and owners are provisioned by other services in a real CRM
 | Id | Where it comes from |
 |---|---|
 | Workspace (`X-Workspace-Id`) | Fixed by the seed, the same on every machine (also in the Postman environment): `00000000-0000-4000-8000-000000000001` is the 500k workspace (`seed-large`); `…0002` to `…0006` are the small ones |
-| Stage | `GET /stages` returns the workspace's pipeline in order, with each stage's `outcome`. Postman's **0. Discover ids** folder fills the stage variables from it |
+| Stage | `GET /stages` returns the workspace's pipeline in order. Postman's **0. Discover ids** folder fills the stage variables from it |
 | Owner | Every opportunity carries `ownerId`; take one from `GET /stages/:stageId/opportunities`. Postman saves one as `filterOwnerId` |
 
 An opportunity is returned as `{ id, name, valueCents, status, stage: { id, name }, ownerId, version, createdAt, updatedAt }`. `ownerId` is a user id from the users service; this API stores only the id.
 
 | Endpoint | Notes |
 |---|---|
-| `POST /opportunities` | `{ stageId, name, valueCents, ownerId, status? }` → 201. `status` is `open` (default) or `abandoned`; a deal created in Closed Won or Closed Lost gets `won` or `lost` from its stage |
+| `POST /opportunities` | `{ stageId, name, valueCents, ownerId, status? }` → 201. `status` is `open` (default), `won`, `lost` or `abandoned` |
 | `PATCH /opportunities/:id/stage` | `{ stageId }`, optional `If-Match: <version>` → 200 (409 if stale). The response adds `transition: { from, to }` (`null` on a no-op) |
-| `GET /stages` | The workspace's stages in pipeline order: `{ items: [{ id, name, position, outcome }] }`. Added so clients can discover stage ids |
+| `GET /stages` | The workspace's stages in pipeline order: `{ items: [{ id, name, position }] }`. Added so clients can discover stage ids |
 | `GET /stages/:stageId/opportunities?cursor=&limit=` | Newest first, `limit` ≤ 200. Cursor pagination: omit `cursor` for page 1, then pass back the opaque `nextCursor` you received; `null` means the last page |
 | `POST /bulk-moves` | Header `Idempotency-Key` (required). Body `{ targetStageId, filter: { stageId?, ownerId?, status?, minValueCents?, maxValueCents?, createdFrom?, createdTo? } }` → **202** `{ jobId, status, total, statusUrl }` |
 | `GET /bulk-moves/:id` | Progress from committed counters: `status`, `health` (`queued` / `progressing` / `retrying` / `stalled` / `completed` / `failed`), `moved`, `skipped`, `percent`, `ratePerSec`, `etaSeconds`, `lastError`, … |
@@ -108,7 +108,6 @@ Tests run against a real Postgres (`crm_test`, recreated each run) and real API 
 | T9a–d | lock_timeout → `retrying` → completes; transient errors back off; permanent → `failed` at once; endless transient → `failed` at `MAX_ATTEMPTS` | Savepoint + backoff + attempt cap |
 | T10 | A dead worker shows as `stalled` from committed state | Derived health |
 | T11 | Foundation: create, move with history, `If-Match`, keyset pagination, `GET /stages`, tenant scoping | — |
-| T12a–c | Status follows stage on create, manual move and bulk move; the database rejects any mismatched row | Stage-outcome FK |
 
 ## Configuration (env)
 

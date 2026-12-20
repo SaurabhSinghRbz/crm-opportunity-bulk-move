@@ -75,7 +75,7 @@ Same laptop, Docker Desktop 29.10 (Linux VM: 12 CPUs, 2 GB RAM), the `postgres:1
 
 | Measurement | Result |
 |---|---|
-| Cold `up --build` → Postgres healthy, migrated, seeded, **20/20 tests** passed | 51 s (image layers cached; a first build also runs `npm ci`) |
+| Cold `up --build` → Postgres healthy, migrated, seeded, **18/18 tests** passed | 36–51 s across runs (image layers cached; a first build also runs `npm ci`) |
 | `seed-large` (500,000 opportunities) | 5.2–5.8 s |
 | Bulk move of 50,000, 3 runs | **10.40 / 10.30 / 10.34 s** wall clock, ~4,830 rows/s, submit 144–380 ms, invariants true |
 | Interactive, baseline (same / other workspace) | p95 5.0 / 5.0 ms, p99 8.8 / 8.6 ms, 0 errors |

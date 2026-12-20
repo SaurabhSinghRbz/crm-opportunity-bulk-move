@@ -45,10 +45,6 @@
       "value": "6"
     },
     {
-      "key": "stageClosedWon",
-      "value": "9"
-    },
-    {
       "key": "stageClosedLost",
       "value": "10"
     },
@@ -118,9 +114,9 @@
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const items = pm.response.json().items;",
                   "pm.test('12 stages in pipeline order', () => { pm.expect(items).to.have.length(12); pm.expect(items.map(s => s.position)).to.eql([...Array(12)].map((_, i) => i + 1)); });",
-                  "const vars = {\"New Lead\":\"stageNewLead\",\"Contacted\":\"stageContacted\",\"Qualified\":\"stageQualified\",\"Proposal Sent\":\"stageProposalSent\",\"Closed Won\":\"stageClosedWon\",\"Closed Lost\":\"stageClosedLost\",\"On Hold\":\"stageOnHold\",\"Nurture\":\"stageNurture\",\"Negotiation\":\"stageNegotiation\"};",
+                  "const vars = {\"New Lead\":\"stageNewLead\",\"Contacted\":\"stageContacted\",\"Qualified\":\"stageQualified\",\"Proposal Sent\":\"stageProposalSent\",\"Closed Lost\":\"stageClosedLost\",\"On Hold\":\"stageOnHold\",\"Nurture\":\"stageNurture\",\"Negotiation\":\"stageNegotiation\"};",
                   "items.forEach(s => vars[s.name] && pm.collectionVariables.set(vars[s.name], s.id));",
-                  "console.log(items.map(s => `${s.id} ${s.name}${s.outcome !== 'none' ? ' (' + s.outcome + ')' : ''}`).join('\\n'));"
+                  "console.log(items.map(s => `${s.id} ${s.name}`).join('\\n'));"
                 ]
               }
             }
@@ -169,7 +165,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": 1,\n      \"name\": \"New Lead\",\n      \"position\": 1,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 2,\n      \"name\": \"Contacted\",\n      \"position\": 2,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 3,\n      \"name\": \"Qualified\",\n      \"position\": 3,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 4,\n      \"name\": \"Demo Scheduled\",\n      \"position\": 4,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 5,\n      \"name\": \"Proposal Sent\",\n      \"position\": 5,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 6,\n      \"name\": \"Negotiation\",\n      \"position\": 6,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 7,\n      \"name\": \"Contract Sent\",\n      \"position\": 7,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 8,\n      \"name\": \"Verbal Commit\",\n      \"position\": 8,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 9,\n      \"name\": \"Closed Won\",\n      \"position\": 9,\n      \"outcome\": \"won\"\n    },\n    {\n      \"id\": 10,\n      \"name\": \"Closed Lost\",\n      \"position\": 10,\n      \"outcome\": \"lost\"\n    },\n    {\n      \"id\": 11,\n      \"name\": \"On Hold\",\n      \"position\": 11,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 12,\n      \"name\": \"Nurture\",\n      \"position\": 12,\n      \"outcome\": \"none\"\n    }\n  ]\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 1,\n      \"name\": \"New Lead\",\n      \"position\": 1\n    },\n    {\n      \"id\": 2,\n      \"name\": \"Contacted\",\n      \"position\": 2\n    },\n    {\n      \"id\": 3,\n      \"name\": \"Qualified\",\n      \"position\": 3\n    },\n    {\n      \"id\": 4,\n      \"name\": \"Demo Scheduled\",\n      \"position\": 4\n    },\n    {\n      \"id\": 5,\n      \"name\": \"Proposal Sent\",\n      \"position\": 5\n    },\n    {\n      \"id\": 6,\n      \"name\": \"Negotiation\",\n      \"position\": 6\n    },\n    {\n      \"id\": 7,\n      \"name\": \"Contract Sent\",\n      \"position\": 7\n    },\n    {\n      \"id\": 8,\n      \"name\": \"Verbal Commit\",\n      \"position\": 8\n    },\n    {\n      \"id\": 9,\n      \"name\": \"Closed Won\",\n      \"position\": 9\n    },\n    {\n      \"id\": 10,\n      \"name\": \"Closed Lost\",\n      \"position\": 10\n    },\n    {\n      \"id\": 11,\n      \"name\": \"On Hold\",\n      \"position\": 11\n    },\n    {\n      \"id\": 12,\n      \"name\": \"Nurture\",\n      \"position\": 12\n    }\n  ]\n}"
             }
           ]
         },
@@ -262,7 +258,7 @@
     },
     {
       "name": "1. Opportunities (foundation)",
-      "description": "Create a deal, move it by hand (with optimistic concurrency), list a stage. Status follows the stage.",
+      "description": "Create a deal, move it by hand (with optimistic concurrency), list a stage.",
       "item": [
         {
           "name": "Create opportunity",
@@ -306,7 +302,7 @@
                 "opportunities"
               ]
             },
-            "description": "valueCents is money in cents (500000 = $5,000). status is optional: open (default) or abandoned."
+            "description": "valueCents is money in cents (500000 = $5,000). status is optional: open (default), won, lost or abandoned."
           },
           "response": [
             {
@@ -338,76 +334,7 @@
           ]
         },
         {
-          "name": "Create in Closed Won (status comes from the stage)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
-                  "pm.test('status is won', () => pm.expect(pm.response.json().status).to.eql('won'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "X-Workspace-Id",
-                "value": "{{workspaceId}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"stageId\": {{stageClosedWon}},\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"ownerId\": \"{{ownerId}}\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/opportunities",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "opportunities"
-              ]
-            }
-          },
-          "response": [
-            {
-              "name": "201 Created (won)",
-              "originalRequest": {
-                "method": "POST",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/opportunities",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "opportunities"
-                  ]
-                }
-              },
-              "status": "Created",
-              "code": 201,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json; charset=utf-8"
-                }
-              ],
-              "body": "{\n  \"id\": 2102,\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"status\": \"won\",\n  \"stage\": {\n    \"id\": 9,\n    \"name\": \"Closed Won\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:01.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:01.000Z\"\n}"
-            }
-          ]
-        },
-        {
-          "name": "Create with status won → 400 (won/lost only come from a stage)",
+          "name": "Create with an unknown status → 400",
           "event": [
             {
               "listen": "test",
@@ -433,7 +360,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Bad status\",\n  \"valueCents\": 100,\n  \"ownerId\": \"{{ownerId}}\",\n  \"status\": \"won\"\n}"
+              "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Bad status\",\n  \"valueCents\": 100,\n  \"ownerId\": \"{{ownerId}}\",\n  \"status\": \"pending\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/opportunities",
@@ -443,7 +370,8 @@
               "path": [
                 "opportunities"
               ]
-            }
+            },
+            "description": "status must be one of open, won, lost, abandoned."
           },
           "response": [
             {
@@ -702,7 +630,7 @@
           ]
         },
         {
-          "name": "Move to Closed Lost (status becomes lost)",
+          "name": "Move to Closed Lost",
           "event": [
             {
               "listen": "test",
@@ -711,7 +639,7 @@
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const o = pm.response.json();",
-                  "pm.test('status is lost', () => pm.expect(o.status).to.eql('lost'));",
+                  "pm.test('moves change only the stage', () => { pm.expect(o.stage.id).to.eql(Number(pm.collectionVariables.get('stageClosedLost'))); pm.expect(o.status).to.eql('open'); });",
                   "pm.collectionVariables.set('version', o.version);"
                 ]
               }
@@ -772,12 +700,12 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"id\": 2101,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"lost\",\n  \"stage\": {\n    \"id\": 10,\n    \"name\": \"Closed Lost\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 3,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:17:00.000Z\",\n  \"transition\": {\n    \"from\": {\n      \"id\": 3,\n      \"name\": \"Qualified\"\n    },\n    \"to\": {\n      \"id\": 10,\n      \"name\": \"Closed Lost\"\n    }\n  }\n}"
+              "body": "{\n  \"id\": 2101,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"stage\": {\n    \"id\": 10,\n    \"name\": \"Closed Lost\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 3,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:17:00.000Z\",\n  \"transition\": {\n    \"from\": {\n      \"id\": 3,\n      \"name\": \"Qualified\"\n    },\n    \"to\": {\n      \"id\": 10,\n      \"name\": \"Closed Lost\"\n    }\n  }\n}"
             }
           ]
         },
         {
-          "name": "Move back to Proposal Sent (deal reopens)",
+          "name": "Move to Proposal Sent",
           "event": [
             {
               "listen": "test",
@@ -786,7 +714,7 @@
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const o = pm.response.json();",
-                  "pm.test('status is open again', () => pm.expect(o.status).to.eql('open'));",
+                  "pm.test('now in Proposal Sent, came from Closed Lost', () => { pm.expect(o.stage.id).to.eql(Number(pm.collectionVariables.get('stageProposalSent'))); pm.expect(o.transition.from.id).to.eql(Number(pm.collectionVariables.get('stageClosedLost'))); });",
                   "pm.collectionVariables.set('version', o.version);"
                 ]
               }
@@ -1607,7 +1535,7 @@
                 "bulk-moves"
               ]
             },
-            "description": "Every lost deal, in any stage → Nurture. Nurture is an open stage, so they come back as open: status follows the stage. Then send \"Progress\" to watch it."
+            "description": "Every lost deal, in any stage → Nurture. A move changes only the stage, so they stay lost. Then send \"Progress\" to watch it."
           },
           "response": []
         },
