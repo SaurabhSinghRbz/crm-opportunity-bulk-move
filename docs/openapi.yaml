@@ -1,0 +1,358 @@
+openapi: 3.1.0
+info:
+  title: CRM Opportunities — Bulk Stage Move API
+  version: 1.0.0
+  description: |
+    Move up to 50,000 filtered opportunities to another stage as a background job that is idempotent,
+    resumable, observable and fair across workspaces.
+
+    **Every request** needs the `X-Workspace-Id` header (a uuid). Seeded workspaces:
+    - `00000000-0000-4000-8000-000000000001` — 500,000 deals (`npm run seed:large`)
+    - `00000000-0000-4000-8000-000000000002` … `…0006` — small workspaces (2,000–3,000 deals)
+
+    **Stage ids** are per workspace. On a fresh database, workspace `…0002` has stages `1`–`12` in pipeline order:
+    1 New Lead · 2 Contacted · 3 Qualified · 4 Demo Scheduled · 5 Proposal Sent · 6 Negotiation · 7 Contract Sent ·
+    8 Verbal Commit · 9 Closed Won · 10 Closed Lost · 11 On Hold · 12 Nurture.
+    To look them up: `SELECT id, position, name FROM stages WHERE workspace_id = '<ws>' ORDER BY position`.
+
+    **Status follows the stage:** moving into Closed Won makes a deal `won`, into Closed Lost `lost`;
+    moving out of either reopens it (`open`). The database rejects any mismatch.
+servers:
+  - url: http://localhost:3000
+    description: Local (docker compose up or npm run start:api)
+
+tags:
+  - name: Opportunities
+    description: Part 1 foundation — create, move one deal, list a stage.
+  - name: Bulk moves
+    description: Part 2 — the background bulk stage move.
+
+paths:
+  /opportunities:
+    post:
+      tags: [Opportunities]
+      summary: Create an opportunity
+      description: |
+        `status` may be `open` (default) or `abandoned`. A deal created in a Closed Won / Closed Lost stage
+        gets `won` / `lost` from the stage; `won`/`lost` can't be sent directly.
+      parameters: [{ $ref: '#/components/parameters/WorkspaceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOpportunity' }
+            example: { stageId: 1, name: Sharma rooftop panels, valueCents: 500000, ownerId: 5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opportunity' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/StageNotInWorkspace' }
+
+  /opportunities/{id}/stage:
+    patch:
+      tags: [Opportunities]
+      summary: Move one opportunity to another stage
+      description: |
+        One statement moves the deal, sets its status from the target stage, bumps `version` and writes the
+        transition. With `If-Match: <version>` the move only applies if nobody changed the deal since you read it.
+        Moving to the stage it is already in is a no-op (200, version unchanged).
+      parameters:
+        - { $ref: '#/components/parameters/WorkspaceId' }
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+        - name: If-Match
+          in: header
+          required: false
+          description: Expected current version (optimistic concurrency).
+          schema: { type: string, pattern: '^"?\d{1,10}"?$' }
+          example: '1'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [stageId]
+              properties: { stageId: { type: integer, minimum: 1 } }
+            example: { stageId: 9 }
+      responses:
+        '200':
+          description: Moved (or no-op if already in that stage)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Opportunity' }
+                  - type: object
+                    properties:
+                      fromStageId: { type: integer, description: Present only when the deal actually moved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Stale `If-Match` — someone changed the deal first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { message: { type: string }, currentVersion: { type: integer } }
+              example: { message: stale version, currentVersion: 3 }
+        '422': { $ref: '#/components/responses/StageNotInWorkspace' }
+
+  /stages/{stageId}/opportunities:
+    get:
+      tags: [Opportunities]
+      summary: List opportunities in a stage
+      description: Keyset pagination, newest first. Pass `nextCursor` back as `cursor` for the next page.
+      parameters:
+        - { $ref: '#/components/parameters/WorkspaceId' }
+        - { name: stageId, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: cursor, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
+                  nextCursor: { type: [integer, 'null'], description: null on the last page }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /bulk-moves:
+    post:
+      tags: [Bulk moves]
+      summary: Start a bulk stage move (background job)
+      description: |
+        Freezes the matching deals (a snapshot) and returns **202** with a job handle immediately; a worker does the moving.
+
+        **Idempotency:** the `Idempotency-Key` header is required.
+        - Same key + same body → **202 with the same job** and header `Idempotent-Replayed: true`. Never 409.
+        - Same key + different body → **422**.
+
+        Every filter field is optional; an empty filter means "every deal not already in the target stage".
+        More than 50,000 matches → **422** and nothing is created.
+      parameters:
+        - { $ref: '#/components/parameters/WorkspaceId' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Any unique string (1–255 chars); reuse it to retry the same request safely.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+          example: 7b1e2c9a-4f3d-4e8b-9c6a-2d5f8e1a3b7c
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BulkMoveRequest' }
+            examples:
+              byStage:
+                summary: Every deal in Contacted → Qualified
+                value: { targetStageId: 3, filter: { stageId: 2 } }
+              full:
+                summary: All filters
+                value:
+                  targetStageId: 6
+                  filter:
+                    stageId: 5
+                    status: open
+                    ownerId: 5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c
+                    minValueCents: 50000
+                    maxValueCents: 1000000
+                    createdFrom: '2026-01-01T00:00:00Z'
+                    createdTo: '2026-07-01T00:00:00Z'
+      responses:
+        '202':
+          description: Accepted (new job, or the same job on replay)
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this response replays an earlier request with the same key.'
+              schema: { type: string, enum: ['true'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkMoveHandle' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422':
+          description: Key reused with a different body, filter matches more than 50,000, or target stage not in this workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                tooMany: { value: { message: filter matches more than 50000 opportunities; narrow it } }
+                keyMisuse: { value: { message: Idempotency-Key was already used with a different request body } }
+
+  /bulk-moves/{id}:
+    get:
+      tags: [Bulk moves]
+      summary: Bulk move progress
+      description: |
+        Reads committed state only, so the numbers are true even after a crash or restart.
+
+        `health` tells slow, stuck and failed apart:
+        - `queued` — waiting for a worker (or for this workspace's earlier job: `waitingForWorkspaceSlot`)
+        - `progressing` — moving deals
+        - `retrying` — a chunk failed transiently; backing off (`attempts`, `lastError`)
+        - `stalled` — due but no committed progress for `STALL_AFTER_S` (e.g. no worker running); resumes from the cursor
+        - `completed` / `failed`
+      parameters:
+        - { $ref: '#/components/parameters/WorkspaceId' }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkMoveProgress' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  parameters:
+    WorkspaceId:
+      name: X-Workspace-Id
+      in: header
+      required: true
+      description: Tenant id. All data is scoped to it.
+      schema: { type: string, format: uuid }
+      example: 00000000-0000-4000-8000-000000000002
+
+  responses:
+    BadRequest:
+      description: Invalid header, path or body.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: invalid request, issues: ['valueCents: Invalid input: expected number, received string'] }
+    NotFound:
+      description: Not found in this workspace.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: opportunity not found, error: Not Found, statusCode: 404 }
+    StageNotInWorkspace:
+      description: The stage does not exist in this workspace.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: referenced stage does not exist in this workspace }
+
+  schemas:
+    Status:
+      type: string
+      enum: [open, won, lost, abandoned]
+
+    CreateOpportunity:
+      type: object
+      additionalProperties: false
+      required: [stageId, name, valueCents, ownerId]
+      properties:
+        stageId: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        valueCents: { type: integer, minimum: 0, description: 'Money in cents: 500000 = $5,000.00' }
+        ownerId: { type: string, format: uuid }
+        status: { type: string, enum: [open, abandoned], default: open }
+
+    Opportunity:
+      type: object
+      properties:
+        id: { type: integer }
+        stageId: { type: integer }
+        name: { type: string }
+        valueCents: { type: integer }
+        status: { $ref: '#/components/schemas/Status' }
+        ownerId: { type: string, format: uuid }
+        version: { type: integer, description: Bumped on every change; use it with If-Match. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      example:
+        id: 1
+        stageId: 1
+        name: Sharma rooftop panels
+        valueCents: 500000
+        status: open
+        ownerId: 5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c
+        version: 1
+        createdAt: '2026-12-20T10:15:00.000Z'
+        updatedAt: '2026-12-20T10:15:00.000Z'
+
+    BulkMoveRequest:
+      type: object
+      additionalProperties: false
+      required: [targetStageId]
+      properties:
+        targetStageId: { type: integer, minimum: 1 }
+        filter:
+          type: object
+          additionalProperties: false
+          description: All fields optional and combined with AND.
+          properties:
+            stageId: { type: integer, minimum: 1 }
+            ownerId: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/Status' }
+            minValueCents: { type: integer, minimum: 0 }
+            maxValueCents: { type: integer, minimum: 0 }
+            createdFrom: { type: string, format: date-time, description: Inclusive. }
+            createdTo: { type: string, format: date-time, description: Exclusive. }
+
+    BulkMoveHandle:
+      type: object
+      properties:
+        jobId: { type: string, format: uuid }
+        status: { type: string, enum: [queued, running, completed, failed] }
+        total: { type: integer, description: Deals frozen in the snapshot. }
+        statusUrl: { type: string }
+      example: { jobId: 01a28540-9324-7490-834c-9b1e0e6fb152, status: queued, total: 9974, statusUrl: /bulk-moves/01a28540-9324-7490-834c-9b1e0e6fb152 }
+
+    BulkMoveProgress:
+      type: object
+      properties:
+        jobId: { type: string, format: uuid }
+        status: { type: string, enum: [queued, running, completed, failed] }
+        health: { type: string, enum: [queued, progressing, retrying, stalled, completed, failed] }
+        targetStageId: { type: integer }
+        filter: { type: object }
+        total: { type: integer }
+        moved: { type: integer }
+        skipped: { type: integer, description: Edited by someone after submission, so left alone. }
+        remaining: { type: integer }
+        percent: { type: number }
+        ratePerSec: { type: [number, 'null'] }
+        etaSeconds: { type: [integer, 'null'] }
+        attempts: { type: integer, description: Consecutive failed attempts of the current chunk. }
+        lastError: { type: [string, 'null'] }
+        waitingForWorkspaceSlot: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        lastProgressAt: { type: [string, 'null'], format: date-time }
+        nextRunAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+      example:
+        jobId: 01a28540-9324-7490-834c-9b1e0e6fb152
+        status: running
+        health: progressing
+        targetStageId: 12
+        filter: { stageId: 11 }
+        total: 9974
+        moved: 5000
+        skipped: 0
+        remaining: 4974
+        percent: 50.1
+        ratePerSec: 4630
+        etaSeconds: 2
+        attempts: 0
+        lastError: null
+        waitingForWorkspaceSlot: false
+        createdAt: '2026-12-20T10:20:00.000Z'
+        startedAt: '2026-12-20T10:20:00.300Z'
+        lastProgressAt: '2026-12-20T10:20:01.400Z'
+        nextRunAt: '2026-12-20T10:20:01.500Z'
+        finishedAt: null
+
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+        issues: { type: array, items: { type: string } }

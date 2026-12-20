@@ -38,6 +38,10 @@ npm test                               # builds, then runs against a fresh crm_t
 
 ## API
 
+- **Swagger UI:** http://localhost:3000/docs, served from [`docs/openapi.yaml`](docs/openapi.yaml).
+- **Postman:** import [`docs/postman_collection.json`](docs/postman_collection.json). It has 21 requests with saved example responses and test scripts that pass ids along; run it top to bottom or with the Collection Runner.
+  - Stage ids default to a fresh database. If yours differ, edit the collection variables.
+
 Every request needs `X-Workspace-Id: <uuid>`. Seeded workspaces:
 - `00000000-0000-4000-8000-000000000001` is the 500k workspace (`seed:large`).
 - `…0002` to `…0006` are the small ones.
