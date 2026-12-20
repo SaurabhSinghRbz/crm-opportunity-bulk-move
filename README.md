@@ -52,6 +52,27 @@ npm run start:worker                   # separate terminal
 npm test                               # builds, then runs against a fresh crm_test database
 ```
 
+## Seed data
+
+As the brief asks: one large workspace with 500,000 opportunities across 12 stages, unevenly distributed and created over ~18 months, and 5 small workspaces with 2,000–3,000 each. Owners come from a pool of 50. The seed is deterministic (`setseed(0.42)`), so a fresh database always gets these counts in the large workspace (`…0001`, stage ids 61–72 on a fresh database):
+
+| Stage | Weight | Opportunities | One bulk move (cap 50,000) |
+|---|---|---|---|
+| New Lead | 22% | 110,193 | 422, too many |
+| Contacted | 16% | 79,650 | 422 |
+| Qualified | 13% | 64,817 | 422 |
+| Demo Scheduled | 11% | 55,234 | 422, just over the cap |
+| Proposal Sent | 9% | 44,588 | 202, largest stage under the cap |
+| Negotiation | 8% | 40,161 | 202 |
+| Contract Sent | 6% | 29,998 | 202 |
+| Verbal Commit | 5% | 24,933 | 202 |
+| Closed Won | 4% | 20,083 | 202 |
+| Closed Lost | 3% | 15,101 | 202 |
+| On Hold | 2% | 10,204 | 202 |
+| Nurture | 1% | 5,038 | 202 |
+
+The bulk submit's `total` reports the exact count for any filter. To move exactly 50,000, add a date range, as `bench:bulk` does.
+
 ## API
 
 - **Swagger UI:** http://localhost:3000/docs, served from [`docs/openapi.yaml`](docs/openapi.yaml).
