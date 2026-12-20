@@ -15,16 +15,30 @@ Read **[DESIGN.md](DESIGN.md)** for the why, and **[BENCHMARKS.md](BENCHMARKS.md
 ## Run it (one command)
 
 ```bash
+git clone https://github.com/SaurabhSinghRbz/crm-opportunity-bulk-move.git
+cd crm-opportunity-bulk-move
 docker compose up --build
 ```
 
-This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite (results print in the `test` service), and starts the API on `http://localhost:3000` and one worker. Postgres is exposed on host port **5433**.
+This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite, and starts the API on `http://localhost:3000` (Swagger at `/docs`) and one worker. On a warm Docker cache everything is up and **20/20 tests** pass in about a minute. Postgres is exposed on host port **5433**.
+
+Logs stream in the foreground, so the test results print as `test-1 | Tests 20 passed (20)`. To run in the background instead:
+
+```bash
+docker compose up --build -d
+docker compose logs test               # test results
+docker compose logs -f api worker      # follow the API and worker
+docker compose ps -a                   # migrate, seed and test exit 0; postgres, api and worker stay up
+```
 
 > This compose file is for running the take-home with one command, not a production deployment. Production would use managed Postgres, secrets from a vault, tests in CI, and separately scaled API and worker deployments.
 
 ```bash
-docker compose run --rm seed-large     # adds the 500k-opportunity workspace (~30 s)
+docker compose run --rm seed-large     # adds the 500k-opportunity workspace (~6 s)
 docker compose run --rm test           # re-run the tests
+docker compose kill worker             # crash the worker mid-job; progress freezes, then shows "stalled" after 30 s
+docker compose start worker            # it resumes from the last committed chunk
+docker compose down -v                 # stop everything and delete the database
 ```
 
 ### Without Docker (local Postgres 18)

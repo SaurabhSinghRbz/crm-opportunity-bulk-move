@@ -15,7 +15,7 @@ These are rough numbers, measured honestly on one laptop. Everything (Postgres, 
 | App config | 1 API process (pool 10), 1 worker process (`WORKER_CONCURRENCY=4`, `CHUNK_SIZE=500`), `WS_ROWS_PER_SEC=5000` unless stated |
 | Dataset | `seed:large`: 500,000 opportunities, 12 stages (22 / 16 / … / 1 %), created over 18 months, 50 owners. Plus 5 small workspaces (2,000–3,000 each). Seeding the 500k took **30.6 s** |
 
-These numbers were measured against native Postgres, not inside Docker. Docker on macOS or Windows adds VM overhead.
+Sections 1–3 were measured against native Postgres. Section 4 repeats the main runs inside  on the same laptop.
 
 ## Method
 
@@ -69,6 +69,22 @@ All 6 runs: `moved = 50,000`, `skipped = 0`, all invariants true. Unpaced, one c
 - **The proof of correctness** is the invariant output: the counters and the cursor agree with the transitions written at kill time, and after resume every row was moved exactly once.
 - **Killing between a chunk statement and its COMMIT** (the worst case) is covered deterministically by test T5.
 
+## 4. Inside Docker (`docker compose up --build`)
+
+Same laptop, Docker Desktop 29.10 (Linux VM: 12 CPUs, 2 GB RAM), the `postgres:18` image (18.7, stock settings), Node 24.24 in the app image. Default config, paced at 5,000 rows/s.
+
+| Measurement | Result |
+|---|---|
+| Cold `up --build` → Postgres healthy, migrated, seeded, **20/20 tests** passed | 51 s (image layers cached; a first build also runs `npm ci`) |
+| `seed-large` (500,000 opportunities) | 5.2–5.8 s |
+| Bulk move of 50,000, 3 runs | **10.40 / 10.30 / 10.34 s** wall clock, ~4,830 rows/s, submit 144–380 ms, invariants true |
+| Interactive, baseline (same / other workspace) | p95 5.0 / 5.0 ms, p99 8.8 / 8.6 ms, 0 errors |
+| Interactive, during the 50k move (same / other) | p95 **4.3** / 4.0 ms, p99 **7.4** / 5.7 ms, 0 errors (4 deals skipped: the load generator's own edits) |
+| Kill and resume (`bench:kill-resume`) | killed at 30,000 committed, resumed to completion in **4.54 s**, all 5 invariants true |
+| `docker compose kill worker` mid-job (SIGKILL to the container) | `moved` froze at 12,000, health turned `stalled` after 30 s, `docker compose start worker` finished it; all 5 invariants true |
+
+Slightly faster than native on this machine, likely because the Linux Postgres build commits more cheaply than the Windows one (not profiled). The ratios match sections 1–3.
+
 ## Reproduce
 
 ```bash
@@ -83,8 +99,18 @@ npm run bench:interactive -- --with-bulk
 npm run bench:kill-resume
 ```
 
+Inside Docker, run the same scripts in a one-off container on the compose network:
+
+```bash
+docker compose run --rm seed-large
+docker compose run --rm -e API_URL=http://api:3000 api node dist/bench/bulk-run.js 3
+docker compose run --rm -e API_URL=http://api:3000 api node dist/bench/interactive.js --with-bulk
+docker compose stop worker   # kill-resume starts and kills its own workers
+docker compose run --rm -e API_URL=http://api:3000 api node dist/bench/kill-resume.js
+docker compose start worker
+```
+
 **Not measured:**
 - CPU and memory per process.
 - Postgres lock-wait statistics.
-- Runs inside Docker.
 - Multiple concurrent large tenants.
