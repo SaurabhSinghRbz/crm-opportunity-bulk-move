@@ -20,9 +20,9 @@ cd crm-opportunity-bulk-move
 docker compose up --build
 ```
 
-This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite, and starts the API on `http://localhost:3000` (Swagger at `/docs`) and one worker. On a warm Docker cache everything is up and **20/20 tests** pass in about a minute. Postgres is exposed on host port **5433**.
+This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite, and starts the API on `http://localhost:3000` (Swagger at `/docs`) and one worker. On a warm Docker cache everything is up and **21/21 tests** pass in about a minute. Postgres is exposed on host port **5433**.
 
-Logs stream in the foreground, so the test results print as `test-1 | Tests 20 passed (20)`. To run in the background instead:
+Logs stream in the foreground, so the test results print as `test-1 | Tests 21 passed (21)`. To run in the background instead:
 
 ```bash
 docker compose up --build -d
@@ -55,17 +55,23 @@ npm test                               # builds, then runs against a fresh crm_t
 ## API
 
 - **Swagger UI:** http://localhost:3000/docs, served from [`docs/openapi.yaml`](docs/openapi.yaml).
-- **Postman:** import [`docs/postman_collection.json`](docs/postman_collection.json) and the environment [`docs/postman_environment.json`](docs/postman_environment.json), then select **Bulk Move API**. It has 21 requests with saved example responses and test scripts that pass ids along; run it top to bottom or with the Collection Runner.
-  - Stage ids default to a fresh database. If yours differ, edit the collection variables.
+- **Postman:** import [`docs/postman_collection.json`](docs/postman_collection.json) and the environment [`docs/postman_environment.json`](docs/postman_environment.json), then select **Bulk Move API**. Run it top to bottom or with the Collection Runner: test scripts pass ids along, and requests carry saved example responses.
 
-Every request needs `X-Workspace-Id: <uuid>`. Seeded workspaces:
-- `00000000-0000-4000-8000-000000000001` is the 500k workspace (`seed:large`).
-- `…0002` to `…0006` are the small ones.
+### Getting ids for testing
+
+Workspaces, pipelines and owners are provisioned by other services in a real CRM; here the seed creates them and the API only uses their ids. To find them:
+
+| Id | Where it comes from |
+|---|---|
+| Workspace (`X-Workspace-Id`) | Fixed by the seed, the same on every machine (also in the Postman environment): `00000000-0000-4000-8000-000000000001` is the 500k workspace (`seed-large`); `…0002` to `…0006` are the small ones |
+| Stage | `GET /stages` returns the workspace's pipeline in order, with each stage's `outcome`. Postman's **0. Discover ids** folder fills the stage variables from it |
+| Owner | Every opportunity carries `ownerId`; take one from `GET /stages/:stageId/opportunities`. Postman saves one as `filterOwnerId` |
 
 | Endpoint | Notes |
 |---|---|
 | `POST /opportunities` | `{ stageId, name, valueCents, ownerId, status? }` → 201. `status` is `open` (default) or `abandoned`; a deal created in Closed Won or Closed Lost gets `won` or `lost` from its stage |
 | `PATCH /opportunities/:id/stage` | `{ stageId }`, optional `If-Match: <version>` → 200 (409 if stale) |
+| `GET /stages` | The workspace's stages in pipeline order: `{ items: [{ id, name, position, outcome }] }`. Added so clients can discover stage ids |
 | `GET /stages/:stageId/opportunities?cursor=&limit=` | Keyset pagination, newest first, `limit` ≤ 200 |
 | `POST /bulk-moves` | Header `Idempotency-Key` (required). Body `{ targetStageId, filter: { stageId?, ownerId?, status?, minValueCents?, maxValueCents?, createdFrom?, createdTo? } }` → **202** `{ jobId, status, total, statusUrl }` |
 | `GET /bulk-moves/:id` | Progress from committed counters: `status`, `health` (`queued` / `progressing` / `retrying` / `stalled` / `completed` / `failed`), `moved`, `skipped`, `percent`, `ratePerSec`, `etaSeconds`, `lastError`, … |
@@ -83,7 +89,7 @@ curl -s localhost:3000/bulk-moves/<jobId> -H "x-workspace-id: $WS"
 npm run verify-job -- <jobId>          # checks the five correctness invariants for a job
 ```
 
-Stage ids come from the seed. For the first small workspace they are `1–12` in pipeline order.
+On a fresh database, workspace `…0002` has stage ids `1–12`; check with `GET /stages`.
 
 ## Tests (`npm test`)
 
@@ -99,7 +105,7 @@ Tests run against a real Postgres (`crm_test`, recreated each run) and real API 
 | T8a/b | A small tenant finishes while a big job runs; a workspace runs its jobs one at a time, in submission order | Round-robin claim; partial unique index |
 | T9a–d | lock_timeout → `retrying` → completes; transient errors back off; permanent → `failed` at once; endless transient → `failed` at `MAX_ATTEMPTS` | Savepoint + backoff + attempt cap |
 | T10 | A dead worker shows as `stalled` from committed state | Derived health |
-| T11 | Foundation: create, move with history, `If-Match`, keyset pagination, tenant scoping | — |
+| T11 | Foundation: create, move with history, `If-Match`, keyset pagination, `GET /stages`, tenant scoping | — |
 | T12a–c | Status follows stage on create, manual move and bulk move; the database rejects any mismatched row | Stage-outcome FK |
 
 ## Configuration (env)

@@ -1,330 +1,1154 @@
 {
   "info": {
     "name": "CRM Opportunities — Bulk Stage Move",
-    "description": "Run the folders top to bottom (or use the Collection Runner). Requests pass ids along through collection variables (opportunityId, version, jobId, idempotencyKey).\n\n**Before you start:** `docker compose up` (or `npm run start:api` + `npm run start:worker`). The `Too many matches` request needs the large workspace: `npm run seed:large`.\n\n**Stage ids** default to a fresh database, where workspace `…0002` has stages 1–12 and the large workspace `…0001` has 61–72 (seeded after the small ones). If yours differ:\n`SELECT id, position, name FROM stages WHERE workspace_id = '<ws>' ORDER BY position;`\n\nSwagger UI: http://localhost:3000/docs",
+    "description": "Run the folders top to bottom (or use the Collection Runner). Requests pass ids along through collection variables (opportunityId, version, jobId, idempotencyKey).\n\n**Before you start:** `docker compose up` (or `npm run start:api` + `npm run start:worker`). The `Too many matches` request needs the large workspace: `npm run seed:large`.\n\n**Ids:** workspace ids are fixed and listed in the environment (`docs/postman_environment.json`). Stage ids differ per database, so the **0. Discover ids** folder reads them from `GET /stages`, and takes an owner id from a real deal. Nothing to look up by hand.\n\nSwagger UI: http://localhost:3000/docs",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:3000" },
-    { "key": "workspaceId", "value": "00000000-0000-4000-8000-000000000002", "description": "Small seeded workspace" },
-    { "key": "otherWorkspaceId", "value": "00000000-0000-4000-8000-000000000003", "description": "Another tenant, for isolation checks" },
-    { "key": "largeWorkspaceId", "value": "00000000-0000-4000-8000-000000000001", "description": "500k workspace (seed:large)" },
-    { "key": "stageNewLead", "value": "1" },
-    { "key": "stageContacted", "value": "2" },
-    { "key": "stageQualified", "value": "3" },
-    { "key": "stageProposalSent", "value": "5" },
-    { "key": "stageClosedWon", "value": "9" },
-    { "key": "stageClosedLost", "value": "10" },
-    { "key": "stageOnHold", "value": "11" },
-    { "key": "stageNurture", "value": "12" },
-    { "key": "largeStageContacted", "value": "62", "description": "Contacted in the large workspace (~80k deals)" },
-    { "key": "largeStageQualified", "value": "63" },
-    { "key": "ownerId", "value": "5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c" },
-    { "key": "opportunityId", "value": "" },
-    { "key": "version", "value": "" },
-    { "key": "nextCursor", "value": "" },
-    { "key": "idempotencyKey", "value": "" },
-    { "key": "jobId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "workspaceId",
+      "value": "00000000-0000-4000-8000-000000000002",
+      "description": "Small seeded workspace"
+    },
+    {
+      "key": "otherWorkspaceId",
+      "value": "00000000-0000-4000-8000-000000000003",
+      "description": "Another tenant, for isolation checks"
+    },
+    {
+      "key": "largeWorkspaceId",
+      "value": "00000000-0000-4000-8000-000000000001",
+      "description": "500k workspace (seed:large)"
+    },
+    {
+      "key": "stageNewLead",
+      "value": "1"
+    },
+    {
+      "key": "stageContacted",
+      "value": "2"
+    },
+    {
+      "key": "stageQualified",
+      "value": "3"
+    },
+    {
+      "key": "stageProposalSent",
+      "value": "5"
+    },
+    {
+      "key": "stageNegotiation",
+      "value": "6"
+    },
+    {
+      "key": "stageClosedWon",
+      "value": "9"
+    },
+    {
+      "key": "stageClosedLost",
+      "value": "10"
+    },
+    {
+      "key": "stageOnHold",
+      "value": "11"
+    },
+    {
+      "key": "stageNurture",
+      "value": "12"
+    },
+    {
+      "key": "largeStageContacted",
+      "value": "62",
+      "description": "Contacted in the large workspace (~80k deals)"
+    },
+    {
+      "key": "largeStageQualified",
+      "value": "63"
+    },
+    {
+      "key": "ownerId",
+      "value": "5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c"
+    },
+    {
+      "key": "opportunityId",
+      "value": ""
+    },
+    {
+      "key": "version",
+      "value": ""
+    },
+    {
+      "key": "nextCursor",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "filterOwnerId",
+      "value": ""
+    }
   ],
   "item": [
+    {
+      "name": "0. Discover ids",
+      "description": "Run first. Workspace ids are fixed (see the environment). Stage ids differ per database, so these requests read them from GET /stages and fill the stage variables. Owner ids come from any opportunity.",
+      "item": [
+        {
+          "name": "List stages (small workspace)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().items;",
+                  "pm.test('12 stages in pipeline order', () => { pm.expect(items).to.have.length(12); pm.expect(items.map(s => s.position)).to.eql([...Array(12)].map((_, i) => i + 1)); });",
+                  "const vars = {\"New Lead\":\"stageNewLead\",\"Contacted\":\"stageContacted\",\"Qualified\":\"stageQualified\",\"Proposal Sent\":\"stageProposalSent\",\"Closed Won\":\"stageClosedWon\",\"Closed Lost\":\"stageClosedLost\",\"On Hold\":\"stageOnHold\",\"Nurture\":\"stageNurture\",\"Negotiation\":\"stageNegotiation\"};",
+                  "items.forEach(s => vars[s.name] && pm.collectionVariables.set(vars[s.name], s.id));",
+                  "console.log(items.map(s => `${s.id} ${s.name}${s.outcome !== 'none' ? ' (' + s.outcome + ')' : ''}`).join('\\n'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/stages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stages"
+              ]
+            },
+            "description": "The pipeline of the workspace in X-Workspace-Id. Fills stageNewLead, stageContacted, … for the requests below."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/stages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "stages"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 1,\n      \"name\": \"New Lead\",\n      \"position\": 1,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 2,\n      \"name\": \"Contacted\",\n      \"position\": 2,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 3,\n      \"name\": \"Qualified\",\n      \"position\": 3,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 4,\n      \"name\": \"Demo Scheduled\",\n      \"position\": 4,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 5,\n      \"name\": \"Proposal Sent\",\n      \"position\": 5,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 6,\n      \"name\": \"Negotiation\",\n      \"position\": 6,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 7,\n      \"name\": \"Contract Sent\",\n      \"position\": 7,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 8,\n      \"name\": \"Verbal Commit\",\n      \"position\": 8,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 9,\n      \"name\": \"Closed Won\",\n      \"position\": 9,\n      \"outcome\": \"won\"\n    },\n    {\n      \"id\": 10,\n      \"name\": \"Closed Lost\",\n      \"position\": 10,\n      \"outcome\": \"lost\"\n    },\n    {\n      \"id\": 11,\n      \"name\": \"On Hold\",\n      \"position\": 11,\n      \"outcome\": \"none\"\n    },\n    {\n      \"id\": 12,\n      \"name\": \"Nurture\",\n      \"position\": 12,\n      \"outcome\": \"none\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "List stages (large workspace)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().items;",
+                  "if (!items.length) console.warn('Large workspace not seeded: run docker compose run --rm seed-large');",
+                  "const by = n => items.find(s => s.name === n)?.id;",
+                  "pm.collectionVariables.set('largeStageContacted', by('Contacted'));",
+                  "pm.collectionVariables.set('largeStageQualified', by('Qualified'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{largeWorkspaceId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/stages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stages"
+              ]
+            },
+            "description": "Fills largeStageContacted and largeStageQualified for the over-limit example."
+          },
+          "response": []
+        },
+        {
+          "name": "Find an owner (from a deal in New Lead)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const deal = pm.response.json().items[0];",
+                  "pm.test('a deal came back', () => pm.expect(deal).to.exist);",
+                  "pm.collectionVariables.set('filterOwnerId', deal.ownerId);",
+                  "console.log('filterOwnerId =', deal.ownerId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/stages/{{stageNewLead}}/opportunities?limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stages",
+                "{{stageNewLead}}",
+                "opportunities"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Owners are users from another system, so there is no owners endpoint: every opportunity carries its ownerId. Saves it as filterOwnerId for \"Bulk move by owner\"."
+          },
+          "response": []
+        }
+      ]
+    },
     {
       "name": "1. Opportunities (foundation)",
       "description": "Create a deal, move it by hand (with optimistic concurrency), list a stage. Status follows the stage.",
       "item": [
         {
           "name": "Create opportunity",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('201 Created', () => pm.response.to.have.status(201));",
-            "const o = pm.response.json();",
-            "pm.test('starts open at version 1', () => { pm.expect(o.status).to.eql('open'); pm.expect(o.version).to.eql(1); });",
-            "pm.collectionVariables.set('opportunityId', o.id);",
-            "pm.collectionVariables.set('version', o.version);"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const o = pm.response.json();",
+                  "pm.test('starts open at version 1', () => { pm.expect(o.status).to.eql('open'); pm.expect(o.version).to.eql(1); });",
+                  "pm.collectionVariables.set('opportunityId', o.id);",
+                  "pm.collectionVariables.set('version', o.version);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"ownerId\": \"{{ownerId}}\"\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"ownerId\": \"{{ownerId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities"
+              ]
+            },
             "description": "valueCents is money in cents (500000 = $5,000). status is optional: open (default) or abandoned."
           },
-          "response": [{
-            "name": "201 Created",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] } },
-            "status": "Created", "code": 201, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"id\": 2101,\n  \"stageId\": 1,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:00.000Z\"\n}"
-          }]
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities"
+                  ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"id\": 2101,\n  \"stageId\": 1,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:00.000Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Create in Closed Won (status comes from the stage)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('201 Created', () => pm.response.to.have.status(201));",
-            "pm.test('status is won', () => pm.expect(pm.response.json().status).to.eql('won'));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('status is won', () => pm.expect(pm.response.json().status).to.eql('won'));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageClosedWon}},\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"ownerId\": \"{{ownerId}}\"\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageClosedWon}},\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"ownerId\": \"{{ownerId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities"
+              ]
+            }
           },
-          "response": [{
-            "name": "201 Created (won)",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] } },
-            "status": "Created", "code": 201, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"id\": 2102,\n  \"stageId\": 9,\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"status\": \"won\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:01.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:01.000Z\"\n}"
-          }]
+          "response": [
+            {
+              "name": "201 Created (won)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities"
+                  ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"id\": 2102,\n  \"stageId\": 9,\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"status\": \"won\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:01.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:01.000Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Create with status won → 400 (won/lost only come from a stage)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Bad status\",\n  \"valueCents\": 100,\n  \"ownerId\": \"{{ownerId}}\",\n  \"status\": \"won\"\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Bad status\",\n  \"valueCents\": 100,\n  \"ownerId\": \"{{ownerId}}\",\n  \"status\": \"won\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities"
+              ]
+            }
           },
-          "response": [{
-            "name": "400 Bad Request",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] } },
-            "status": "Bad Request", "code": 400, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"invalid request\",\n  \"issues\": [\"status: Invalid option: expected one of \\\"open\\\"|\\\"abandoned\\\"\"]\n}"
-          }]
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"invalid request\",\n  \"issues\": [\"status: Invalid option: expected one of \\\"open\\\"|\\\"abandoned\\\"\"]\n}"
+            }
+          ]
         },
         {
           "name": "Create with a stage from another workspace → 422",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{otherWorkspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{otherWorkspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Wrong tenant stage\",\n  \"valueCents\": 100,\n  \"ownerId\": \"{{ownerId}}\"\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageNewLead}},\n  \"name\": \"Wrong tenant stage\",\n  \"valueCents\": 100,\n  \"ownerId\": \"{{ownerId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities"
+              ]
+            },
             "description": "Stage ids belong to one workspace; using another tenant's stage is rejected by the database."
           },
-          "response": [{
-            "name": "422 Unprocessable Entity",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/opportunities", "host": ["{{baseUrl}}"], "path": ["opportunities"] } },
-            "status": "Unprocessable Entity", "code": 422, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"referenced stage does not exist in this workspace\"\n}"
-          }]
+          "response": [
+            {
+              "name": "422 Unprocessable Entity",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities"
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"referenced stage does not exist in this workspace\"\n}"
+            }
+          ]
         },
         {
           "name": "Move to Qualified (If-Match: current version)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "const o = pm.response.json();",
-            "pm.test('version bumped and from-stage reported', () => { pm.expect(o.version).to.eql(Number(pm.collectionVariables.get('version')) + 1); pm.expect(o.fromStageId).to.exist; });",
-            "pm.collectionVariables.set('version', o.version);"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('version bumped and from-stage reported', () => { pm.expect(o.version).to.eql(Number(pm.collectionVariables.get('version')) + 1); pm.expect(o.fromStageId).to.exist; });",
+                  "pm.collectionVariables.set('version', o.version);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "{{version}}", "description": "Optional. Only move if nobody changed the deal since this version." }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{version}}",
+                "description": "Optional. Only move if nobody changed the deal since this version."
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageQualified}}\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "{{opportunityId}}", "stage"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageQualified}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            }
           },
-          "response": [{
-            "name": "200 OK",
-            "originalRequest": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/opportunities/2101/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "2101", "stage"] } },
-            "status": "OK", "code": 200, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"id\": 2101,\n  \"stageId\": 3,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 2,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:16:00.000Z\",\n  \"fromStageId\": 1\n}"
-          }]
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities/2101/stage",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities",
+                    "2101",
+                    "stage"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"id\": 2101,\n  \"stageId\": 3,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 2,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:16:00.000Z\",\n  \"fromStageId\": 1\n}"
+            }
+          ]
         },
         {
           "name": "Move with a stale If-Match → 409",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
-            "pm.test('reports the current version', () => pm.expect(pm.response.json().currentVersion).to.eql(Number(pm.collectionVariables.get('version'))));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('reports the current version', () => pm.expect(pm.response.json().currentVersion).to.eql(Number(pm.collectionVariables.get('version'))));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "If-Match", "value": "1", "description": "Old version on purpose: someone else already changed the deal." }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "1",
+                "description": "Old version on purpose: someone else already changed the deal."
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageProposalSent}}\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "{{opportunityId}}", "stage"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageProposalSent}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            }
           },
-          "response": [{
-            "name": "409 Conflict",
-            "originalRequest": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/opportunities/2101/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "2101", "stage"] } },
-            "status": "Conflict", "code": 409, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"stale version\",\n  \"currentVersion\": 2\n}"
-          }]
+          "response": [
+            {
+              "name": "409 Conflict",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities/2101/stage",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities",
+                    "2101",
+                    "stage"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"stale version\",\n  \"currentVersion\": 2\n}"
+            }
+          ]
         },
         {
           "name": "Move to Closed Lost (status becomes lost)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "const o = pm.response.json();",
-            "pm.test('status is lost', () => pm.expect(o.status).to.eql('lost'));",
-            "pm.collectionVariables.set('version', o.version);"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('status is lost', () => pm.expect(o.status).to.eql('lost'));",
+                  "pm.collectionVariables.set('version', o.version);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageClosedLost}}\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "{{opportunityId}}", "stage"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageClosedLost}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            }
           },
-          "response": [{
-            "name": "200 OK (lost)",
-            "originalRequest": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/opportunities/2101/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "2101", "stage"] } },
-            "status": "OK", "code": 200, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"id\": 2101,\n  \"stageId\": 10,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"lost\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 3,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:17:00.000Z\",\n  \"fromStageId\": 3\n}"
-          }]
+          "response": [
+            {
+              "name": "200 OK (lost)",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities/2101/stage",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities",
+                    "2101",
+                    "stage"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"id\": 2101,\n  \"stageId\": 10,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"lost\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 3,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:17:00.000Z\",\n  \"fromStageId\": 3\n}"
+            }
+          ]
         },
         {
           "name": "Move back to Proposal Sent (deal reopens)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "const o = pm.response.json();",
-            "pm.test('status is open again', () => pm.expect(o.status).to.eql('open'));",
-            "pm.collectionVariables.set('version', o.version);"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('status is open again', () => pm.expect(o.status).to.eql('open'));",
+                  "pm.collectionVariables.set('version', o.version);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageProposalSent}}\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "{{opportunityId}}", "stage"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageProposalSent}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            }
           },
-          "response": [{
-            "name": "200 OK (open)",
-            "originalRequest": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/opportunities/2101/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "2101", "stage"] } },
-            "status": "OK", "code": 200, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"id\": 2101,\n  \"stageId\": 5,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 4,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:18:00.000Z\",\n  \"fromStageId\": 10\n}"
-          }]
+          "response": [
+            {
+              "name": "200 OK (open)",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities/2101/stage",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities",
+                    "2101",
+                    "stage"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"id\": 2101,\n  \"stageId\": 5,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 4,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:18:00.000Z\",\n  \"fromStageId\": 10\n}"
+            }
+          ]
         },
         {
           "name": "Move to the stage it's already in (no-op)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "pm.test('version unchanged', () => pm.expect(pm.response.json().version).to.eql(Number(pm.collectionVariables.get('version'))));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('version unchanged', () => pm.expect(pm.response.json().version).to.eql(Number(pm.collectionVariables.get('version'))));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageProposalSent}}\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "{{opportunityId}}", "stage"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageProposalSent}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            }
           },
           "response": []
         },
         {
           "name": "Move from another workspace → 404 (tenant isolation)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{otherWorkspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{otherWorkspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"stageId\": {{stageQualified}}\n}" },
-            "url": { "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "{{opportunityId}}", "stage"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stageId\": {{stageQualified}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            }
           },
-          "response": [{
-            "name": "404 Not Found",
-            "originalRequest": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/opportunities/2101/stage", "host": ["{{baseUrl}}"], "path": ["opportunities", "2101", "stage"] } },
-            "status": "Not Found", "code": 404, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"opportunity not found\",\n  \"error\": \"Not Found\",\n  \"statusCode\": 404\n}"
-          }]
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/opportunities/2101/stage",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "opportunities",
+                    "2101",
+                    "stage"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"opportunity not found\",\n  \"error\": \"Not Found\",\n  \"statusCode\": 404\n}"
+            }
+          ]
         },
         {
           "name": "List a stage (page 1)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "const page = pm.response.json();",
-            "pm.test('5 items, newest first', () => { pm.expect(page.items).to.have.length(5); pm.expect(page.items[0].id).to.be.above(page.items[4].id); });",
-            "pm.collectionVariables.set('nextCursor', page.nextCursor ?? '');"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('5 items, newest first', () => { pm.expect(page.items).to.have.length(5); pm.expect(page.items[0].id).to.be.above(page.items[4].id); });",
+                  "pm.collectionVariables.set('nextCursor', page.nextCursor ?? '');"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "X-Workspace-Id", "value": "{{workspaceId}}" }],
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/stages/{{stageNewLead}}/opportunities?limit=5",
-              "host": ["{{baseUrl}}"], "path": ["stages", "{{stageNewLead}}", "opportunities"],
-              "query": [{ "key": "limit", "value": "5", "description": "1–200, default 50" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stages",
+                "{{stageNewLead}}",
+                "opportunities"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5",
+                  "description": "1–200, default 50"
+                }
+              ]
             }
           },
-          "response": [{
-            "name": "200 OK",
-            "originalRequest": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/stages/1/opportunities?limit=5", "host": ["{{baseUrl}}"], "path": ["stages", "1", "opportunities"], "query": [{ "key": "limit", "value": "5" }] } },
-            "status": "OK", "code": 200, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"items\": [\n    { \"id\": 1998, \"stageId\": 1, \"name\": \"Deal 1998\", \"valueCents\": 412037, \"status\": \"open\", \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\", \"version\": 1, \"createdAt\": \"2026-03-04T09:12:44.000Z\", \"updatedAt\": \"2026-05-18T16:40:02.000Z\" },\n    { \"id\": 1990, \"stageId\": 1, \"name\": \"Deal 1990\", \"valueCents\": 8820, \"status\": \"open\", \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\", \"version\": 1, \"createdAt\": \"2025-11-21T13:02:10.000Z\", \"updatedAt\": \"2026-01-09T08:55:31.000Z\" }\n  ],\n  \"nextCursor\": 1990\n}"
-          }]
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/stages/1/opportunities?limit=5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "stages",
+                    "1",
+                    "opportunities"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "5"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    { \"id\": 1998, \"stageId\": 1, \"name\": \"Deal 1998\", \"valueCents\": 412037, \"status\": \"open\", \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\", \"version\": 1, \"createdAt\": \"2026-03-04T09:12:44.000Z\", \"updatedAt\": \"2026-05-18T16:40:02.000Z\" },\n    { \"id\": 1990, \"stageId\": 1, \"name\": \"Deal 1990\", \"valueCents\": 8820, \"status\": \"open\", \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\", \"version\": 1, \"createdAt\": \"2025-11-21T13:02:10.000Z\", \"updatedAt\": \"2026-01-09T08:55:31.000Z\" }\n  ],\n  \"nextCursor\": 1990\n}"
+            }
+          ]
         },
         {
           "name": "List a stage (next page via cursor)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "const cursor = Number(pm.collectionVariables.get('nextCursor'));",
-            "pm.test('every id is below the cursor', () => pm.response.json().items.forEach(i => pm.expect(i.id).to.be.below(cursor)));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const cursor = Number(pm.collectionVariables.get('nextCursor'));",
+                  "pm.test('every id is below the cursor', () => pm.response.json().items.forEach(i => pm.expect(i.id).to.be.below(cursor)));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "X-Workspace-Id", "value": "{{workspaceId}}" }],
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/stages/{{stageNewLead}}/opportunities?limit=5&cursor={{nextCursor}}",
-              "host": ["{{baseUrl}}"], "path": ["stages", "{{stageNewLead}}", "opportunities"],
-              "query": [{ "key": "limit", "value": "5" }, { "key": "cursor", "value": "{{nextCursor}}", "description": "nextCursor from the previous page" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stages",
+                "{{stageNewLead}}",
+                "opportunities"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "cursor",
+                  "value": "{{nextCursor}}",
+                  "description": "nextCursor from the previous page"
+                }
+              ]
             }
           },
           "response": []
         },
         {
           "name": "Missing X-Workspace-Id → 400",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
-            "url": { "raw": "{{baseUrl}}/stages/{{stageNewLead}}/opportunities", "host": ["{{baseUrl}}"], "path": ["stages", "{{stageNewLead}}", "opportunities"] }
+            "url": {
+              "raw": "{{baseUrl}}/stages/{{stageNewLead}}/opportunities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stages",
+                "{{stageNewLead}}",
+                "opportunities"
+              ]
+            }
           },
-          "response": [{
-            "name": "400 Bad Request",
-            "originalRequest": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/stages/1/opportunities", "host": ["{{baseUrl}}"], "path": ["stages", "1", "opportunities"] } },
-            "status": "Bad Request", "code": 400, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"X-Workspace-Id header must be a uuid\",\n  \"error\": \"Bad Request\",\n  \"statusCode\": 400\n}"
-          }]
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/stages/1/opportunities",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "stages",
+                    "1",
+                    "opportunities"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"X-Workspace-Id header must be a uuid\",\n  \"error\": \"Bad Request\",\n  \"statusCode\": 400\n}"
+            }
+          ]
         }
       ]
     },
@@ -335,195 +1159,779 @@
         {
           "name": "Start bulk move: Contacted → Qualified",
           "event": [
-            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
-              "// A fresh key per run; the replay request below reuses it.",
-              "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
-            ] } },
-            { "listen": "test", "script": { "type": "text/javascript", "exec": [
-              "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
-              "const h = pm.response.json();",
-              "pm.test('returns a job handle', () => { pm.expect(h.jobId).to.be.a('string'); pm.expect(h.total).to.be.a('number'); });",
-              "pm.test('not a replay', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.be.undefined);",
-              "pm.collectionVariables.set('jobId', h.jobId);"
-            ] } }
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh key per run; the replay request below reuses it.",
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const h = pm.response.json();",
+                  "pm.test('returns a job handle', () => { pm.expect(h.jobId).to.be.a('string'); pm.expect(h.total).to.be.a('number'); });",
+                  "pm.test('not a replay', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.be.undefined);",
+                  "pm.collectionVariables.set('jobId', h.jobId);"
+                ]
+              }
+            }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}", "description": "Required. Reuse it to retry this exact request safely." },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "description": "Required. Reuse it to retry this exact request safely."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"targetStageId\": {{stageQualified}},\n  \"filter\": {\n    \"stageId\": {{stageContacted}}\n  }\n}" },
-            "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageQualified}},\n  \"filter\": {\n    \"stageId\": {{stageContacted}}\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
             "description": "Freezes the matching deals and returns 202 immediately. Optional filters (AND-ed): stageId, ownerId, status, minValueCents, maxValueCents, createdFrom (inclusive), createdTo (exclusive). Over 50,000 matches → 422."
           },
-          "response": [{
-            "name": "202 Accepted",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] } },
-            "status": "Accepted", "code": 202, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"jobId\": \"01a2853f-ade5-786c-a82c-565993d093a0\",\n  \"status\": \"queued\",\n  \"total\": 292,\n  \"statusUrl\": \"/bulk-moves/01a2853f-ade5-786c-a82c-565993d093a0\"\n}"
-          }]
+          "response": [
+            {
+              "name": "202 Accepted",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/bulk-moves",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bulk-moves"
+                  ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"jobId\": \"01a2853f-ade5-786c-a82c-565993d093a0\",\n  \"status\": \"queued\",\n  \"total\": 292,\n  \"statusUrl\": \"/bulk-moves/01a2853f-ade5-786c-a82c-565993d093a0\"\n}"
+            }
+          ]
         },
         {
           "name": "Replay: same key + same body → same job (never 409)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('202 Accepted, not 409', () => pm.response.to.have.status(202));",
-            "pm.test('same job returned', () => pm.expect(pm.response.json().jobId).to.eql(pm.collectionVariables.get('jobId')));",
-            "pm.test('marked as a replay', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.eql('true'));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted, not 409', () => pm.response.to.have.status(202));",
+                  "pm.test('same job returned', () => pm.expect(pm.response.json().jobId).to.eql(pm.collectionVariables.get('jobId')));",
+                  "pm.test('marked as a replay', () => pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.eql('true'));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"targetStageId\": {{stageQualified}},\n  \"filter\": {\n    \"stageId\": {{stageContacted}}\n  }\n}" },
-            "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageQualified}},\n  \"filter\": {\n    \"stageId\": {{stageContacted}}\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
             "description": "Simulates a client retry after a dropped connection. Send it as often as you like: one job, nothing moved twice."
           },
-          "response": [{
-            "name": "202 Accepted (replayed)",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] } },
-            "status": "Accepted", "code": 202, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }, { "key": "Idempotent-Replayed", "value": "true" }],
-            "body": "{\n  \"jobId\": \"01a2853f-ade5-786c-a82c-565993d093a0\",\n  \"status\": \"running\",\n  \"total\": 292,\n  \"statusUrl\": \"/bulk-moves/01a2853f-ade5-786c-a82c-565993d093a0\"\n}"
-          }]
+          "response": [
+            {
+              "name": "202 Accepted (replayed)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/bulk-moves",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bulk-moves"
+                  ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Idempotent-Replayed",
+                  "value": "true"
+                }
+              ],
+              "body": "{\n  \"jobId\": \"01a2853f-ade5-786c-a82c-565993d093a0\",\n  \"status\": \"running\",\n  \"total\": 292,\n  \"statusUrl\": \"/bulk-moves/01a2853f-ade5-786c-a82c-565993d093a0\"\n}"
+            }
+          ]
         },
         {
           "name": "Same key + different body → 422",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"targetStageId\": {{stageNurture}},\n  \"filter\": {\n    \"stageId\": {{stageContacted}}\n  }\n}" },
-            "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageNurture}},\n  \"filter\": {\n    \"stageId\": {{stageContacted}}\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            }
           },
-          "response": [{
-            "name": "422 Unprocessable Entity",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] } },
-            "status": "Unprocessable Entity", "code": 422, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"Idempotency-Key was already used with a different request body\",\n  \"error\": \"Unprocessable Entity\",\n  \"statusCode\": 422\n}"
-          }]
+          "response": [
+            {
+              "name": "422 Unprocessable Entity",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/bulk-moves",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bulk-moves"
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"Idempotency-Key was already used with a different request body\",\n  \"error\": \"Unprocessable Entity\",\n  \"statusCode\": 422\n}"
+            }
+          ]
         },
         {
           "name": "Progress",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));",
-            "const p = pm.response.json();",
-            "pm.test('counters add up', () => pm.expect(p.moved + p.skipped + p.remaining).to.eql(p.total));",
-            "console.log(`${p.health}: ${p.moved} moved, ${p.skipped} skipped of ${p.total} (${p.percent}%)`);"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "pm.test('counters add up', () => pm.expect(p.moved + p.skipped + p.remaining).to.eql(p.total));",
+                  "console.log(`${p.health}: ${p.moved} moved, ${p.skipped} skipped of ${p.total} (${p.percent}%)`);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "X-Workspace-Id", "value": "{{workspaceId}}" }],
-            "url": { "raw": "{{baseUrl}}/bulk-moves/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["bulk-moves", "{{jobId}}"] },
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves",
+                "{{jobId}}"
+              ]
+            },
             "description": "Committed state only. health: queued | progressing | retrying | stalled | completed | failed. Send again to watch it move."
           },
           "response": [
             {
               "name": "200 OK (running)",
-              "originalRequest": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/bulk-moves/01a28540-9324-7490-834c-9b1e0e6fb152", "host": ["{{baseUrl}}"], "path": ["bulk-moves", "01a28540-9324-7490-834c-9b1e0e6fb152"] } },
-              "status": "OK", "code": 200, "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/bulk-moves/01a28540-9324-7490-834c-9b1e0e6fb152",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bulk-moves",
+                    "01a28540-9324-7490-834c-9b1e0e6fb152"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"jobId\": \"01a28540-9324-7490-834c-9b1e0e6fb152\",\n  \"status\": \"running\",\n  \"health\": \"progressing\",\n  \"targetStageId\": 12,\n  \"filter\": { \"stageId\": 11 },\n  \"total\": 9974,\n  \"moved\": 5000,\n  \"skipped\": 0,\n  \"remaining\": 4974,\n  \"percent\": 50.1,\n  \"ratePerSec\": 4630,\n  \"etaSeconds\": 2,\n  \"attempts\": 0,\n  \"lastError\": null,\n  \"waitingForWorkspaceSlot\": false,\n  \"createdAt\": \"2026-12-20T10:20:00.000Z\",\n  \"startedAt\": \"2026-12-20T10:20:00.300Z\",\n  \"lastProgressAt\": \"2026-12-20T10:20:01.400Z\",\n  \"nextRunAt\": \"2026-12-20T10:20:01.500Z\",\n  \"finishedAt\": null\n}"
             },
             {
               "name": "200 OK (completed with skips)",
-              "originalRequest": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/bulk-moves/01a28540-9324-7490-834c-9b1e0e6fb152", "host": ["{{baseUrl}}"], "path": ["bulk-moves", "01a28540-9324-7490-834c-9b1e0e6fb152"] } },
-              "status": "OK", "code": 200, "_postman_previewlanguage": "json",
-              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/bulk-moves/01a28540-9324-7490-834c-9b1e0e6fb152",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bulk-moves",
+                    "01a28540-9324-7490-834c-9b1e0e6fb152"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
               "body": "{\n  \"jobId\": \"01a28540-9324-7490-834c-9b1e0e6fb152\",\n  \"status\": \"completed\",\n  \"health\": \"completed\",\n  \"targetStageId\": 12,\n  \"filter\": { \"stageId\": 11 },\n  \"total\": 9974,\n  \"moved\": 9970,\n  \"skipped\": 4,\n  \"remaining\": 0,\n  \"percent\": 100,\n  \"ratePerSec\": null,\n  \"etaSeconds\": null,\n  \"attempts\": 0,\n  \"lastError\": null,\n  \"waitingForWorkspaceSlot\": false,\n  \"createdAt\": \"2026-12-20T10:20:00.000Z\",\n  \"startedAt\": \"2026-12-20T10:20:00.300Z\",\n  \"lastProgressAt\": \"2026-12-20T10:20:02.400Z\",\n  \"nextRunAt\": \"2026-12-20T10:20:02.500Z\",\n  \"finishedAt\": \"2026-12-20T10:20:02.400Z\"\n}"
             }
           ]
         },
         {
-          "name": "Start bulk move with every filter",
+          "name": "Bulk move by owner",
           "event": [
-            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
-              "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
-            ] } },
-            { "listen": "test", "script": { "type": "text/javascript", "exec": [
-              "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
-              "pm.collectionVariables.set('jobId', pm.response.json().jobId);"
-            ] } }
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const h = pm.response.json();",
+                  "pm.collectionVariables.set('jobId', h.jobId);",
+                  "console.log(`${h.total} deals frozen → job ${h.jobId}`);"
+                ]
+              }
+            }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"targetStageId\": {{stageNurture}},\n  \"filter\": {\n    \"stageId\": {{stageNewLead}},\n    \"status\": \"open\",\n    \"minValueCents\": 50000,\n    \"maxValueCents\": 5000000,\n    \"createdFrom\": \"2025-06-01T00:00:00Z\",\n    \"createdTo\": \"2026-12-31T00:00:00Z\"\n  }\n}" },
-            "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] },
-            "description": "Add \"ownerId\": \"<uuid>\" to filter by owner too."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageNurture}},\n  \"filter\": {\n    \"stageId\": {{stageNewLead}},\n    \"ownerId\": \"{{filterOwnerId}}\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
+            "description": "Every New Lead deal owned by filterOwnerId (found in \"0. Discover ids\") → Nurture. Then send \"Progress\" to watch it."
+          },
+          "response": []
+        },
+        {
+          "name": "Bulk move by status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const h = pm.response.json();",
+                  "pm.collectionVariables.set('jobId', h.jobId);",
+                  "console.log(`${h.total} deals frozen → job ${h.jobId}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageNurture}},\n  \"filter\": {\n    \"status\": \"lost\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
+            "description": "Every lost deal, in any stage → Nurture. Nurture is an open stage, so they come back as open: status follows the stage. Then send \"Progress\" to watch it."
+          },
+          "response": []
+        },
+        {
+          "name": "Bulk move by value range",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const h = pm.response.json();",
+                  "pm.collectionVariables.set('jobId', h.jobId);",
+                  "console.log(`${h.total} deals frozen → job ${h.jobId}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageProposalSent}},\n  \"filter\": {\n    \"stageId\": {{stageQualified}},\n    \"minValueCents\": 100000,\n    \"maxValueCents\": 1000000\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
+            "description": "Qualified deals worth $1,000–$10,000 (values are in cents, both ends inclusive) → Proposal Sent. Then send \"Progress\" to watch it."
+          },
+          "response": []
+        },
+        {
+          "name": "Bulk move by date range",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const h = pm.response.json();",
+                  "pm.collectionVariables.set('jobId', h.jobId);",
+                  "console.log(`${h.total} deals frozen → job ${h.jobId}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageContacted}},\n  \"filter\": {\n    \"stageId\": {{stageNewLead}},\n    \"createdFrom\": \"2026-01-01T00:00:00Z\",\n    \"createdTo\": \"2026-07-01T00:00:00Z\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
+            "description": "New Lead deals created in the first half of 2026 → Contacted. createdFrom is inclusive, createdTo exclusive. Then send \"Progress\" to watch it."
+          },
+          "response": []
+        },
+        {
+          "name": "Bulk move with every filter",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "const h = pm.response.json();",
+                  "pm.collectionVariables.set('jobId', h.jobId);",
+                  "console.log(`${h.total} deals frozen → job ${h.jobId}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageNurture}},\n  \"filter\": {\n    \"stageId\": {{stageNegotiation}},\n    \"status\": \"open\",\n    \"minValueCents\": 1000,\n    \"maxValueCents\": 10000000,\n    \"createdFrom\": \"2025-01-01T00:00:00Z\",\n    \"createdTo\": \"2027-01-01T00:00:00Z\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
+            "description": "Stage, status, value range and date range at once; they are AND-ed. Add \"ownerId\" to narrow by owner as well (see \"Bulk move by owner\"). Then send \"Progress\" to watch it."
           },
           "response": []
         },
         {
           "name": "Too many matches (> 50,000) → 422, nothing created",
           "event": [
-            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
-              "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
-            ] } },
-            { "listen": "test", "script": { "type": "text/javascript", "exec": [
-              "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));"
-            ] } }
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
           ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{largeWorkspaceId}}" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{largeWorkspaceId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"targetStageId\": {{largeStageQualified}},\n  \"filter\": {\n    \"stageId\": {{largeStageContacted}}\n  }\n}" },
-            "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{largeStageQualified}},\n  \"filter\": {\n    \"stageId\": {{largeStageContacted}}\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            },
             "description": "Needs npm run seed:large. Contacted holds ~80k deals in the 500k workspace."
           },
-          "response": [{
-            "name": "422 Unprocessable Entity",
-            "originalRequest": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] } },
-            "status": "Unprocessable Entity", "code": 422, "_postman_previewlanguage": "json",
-            "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
-            "body": "{\n  \"message\": \"filter matches more than 50000 opportunities; narrow it\",\n  \"error\": \"Unprocessable Entity\",\n  \"statusCode\": 422\n}"
-          }]
+          "response": [
+            {
+              "name": "422 Unprocessable Entity",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/bulk-moves",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bulk-moves"
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"message\": \"filter matches more than 50000 opportunities; narrow it\",\n  \"error\": \"Unprocessable Entity\",\n  \"statusCode\": 422\n}"
+            }
+          ]
         },
         {
           "name": "Missing Idempotency-Key → 400",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Workspace-Id", "value": "{{workspaceId}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"targetStageId\": {{stageQualified}}\n}" },
-            "url": { "raw": "{{baseUrl}}/bulk-moves", "host": ["{{baseUrl}}"], "path": ["bulk-moves"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStageId\": {{stageQualified}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves"
+              ]
+            }
           },
           "response": []
         },
         {
           "name": "Progress from another workspace → 404",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
-            "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
-          ] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "X-Workspace-Id", "value": "{{otherWorkspaceId}}" }],
-            "url": { "raw": "{{baseUrl}}/bulk-moves/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["bulk-moves", "{{jobId}}"] }
+            "header": [
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{otherWorkspaceId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bulk-moves/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bulk-moves",
+                "{{jobId}}"
+              ]
+            }
           },
           "response": []
         }
