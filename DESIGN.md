@@ -122,5 +122,6 @@ Each mechanism has a test that fails when it is removed.
   - Each stage has an `outcome` (`won`, `lost`, `none`).
   - Create, manual move and bulk move into a won/lost stage set that status; leaving one reopens the deal (`open`); `abandoned` survives moves between ordinary stages.
   - A composite FK `(workspace_id, stage_id, outcome) → stages` makes a mismatch impossible from any write path.
+- **Lists use cursor (keyset) pagination**, not page/offset: deep pages cost the same, and pages stay stable while deals move between stages.
 - **Workspaces, pipelines and owners are provisioned elsewhere** (seeded here). The API only uses their ids; `GET /stages` exists so clients can discover stage ids.
 - **`X-Workspace-Id` is trusted** (no auth, per the brief).

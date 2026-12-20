@@ -67,12 +67,14 @@ Workspaces, pipelines and owners are provisioned by other services in a real CRM
 | Stage | `GET /stages` returns the workspace's pipeline in order, with each stage's `outcome`. Postman's **0. Discover ids** folder fills the stage variables from it |
 | Owner | Every opportunity carries `ownerId`; take one from `GET /stages/:stageId/opportunities`. Postman saves one as `filterOwnerId` |
 
+An opportunity is returned as `{ id, name, valueCents, status, stage: { id, name }, ownerId, version, createdAt, updatedAt }`. `ownerId` is a user id from the users service; this API stores only the id.
+
 | Endpoint | Notes |
 |---|---|
 | `POST /opportunities` | `{ stageId, name, valueCents, ownerId, status? }` → 201. `status` is `open` (default) or `abandoned`; a deal created in Closed Won or Closed Lost gets `won` or `lost` from its stage |
-| `PATCH /opportunities/:id/stage` | `{ stageId }`, optional `If-Match: <version>` → 200 (409 if stale) |
+| `PATCH /opportunities/:id/stage` | `{ stageId }`, optional `If-Match: <version>` → 200 (409 if stale). The response adds `transition: { from, to }` (`null` on a no-op) |
 | `GET /stages` | The workspace's stages in pipeline order: `{ items: [{ id, name, position, outcome }] }`. Added so clients can discover stage ids |
-| `GET /stages/:stageId/opportunities?cursor=&limit=` | Keyset pagination, newest first, `limit` ≤ 200 |
+| `GET /stages/:stageId/opportunities?cursor=&limit=` | Newest first, `limit` ≤ 200. Cursor pagination: omit `cursor` for page 1, then pass back the opaque `nextCursor` you received; `null` means the last page |
 | `POST /bulk-moves` | Header `Idempotency-Key` (required). Body `{ targetStageId, filter: { stageId?, ownerId?, status?, minValueCents?, maxValueCents?, createdFrom?, createdTo? } }` → **202** `{ jobId, status, total, statusUrl }` |
 | `GET /bulk-moves/:id` | Progress from committed counters: `status`, `health` (`queued` / `progressing` / `retrying` / `stalled` / `completed` / `failed`), `moved`, `skipped`, `percent`, `ratePerSec`, `etaSeconds`, `lastError`, … |
 

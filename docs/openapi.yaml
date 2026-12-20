@@ -90,7 +90,25 @@ paths:
                   - { $ref: '#/components/schemas/Opportunity' }
                   - type: object
                     properties:
-                      fromStageId: { type: integer, description: Present only when the deal actually moved. }
+                      transition:
+                        description: The move just made; null when the deal was already in that stage (no-op).
+                        oneOf:
+                          - type: 'null'
+                          - type: object
+                            properties:
+                              from: { $ref: '#/components/schemas/StageRef' }
+                              to: { $ref: '#/components/schemas/StageRef' }
+              example:
+                id: 512508
+                name: Sharma rooftop panels
+                valueCents: 500000
+                status: open
+                stage: { id: 3, name: Qualified }
+                ownerId: 5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c
+                version: 2
+                createdAt: '2026-12-20T11:03:36.960Z'
+                updatedAt: '2026-12-20T11:05:48.391Z'
+                transition: { from: { id: 1, name: New Lead }, to: { id: 3, name: Qualified } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
@@ -138,11 +156,15 @@ paths:
     get:
       tags: [Opportunities]
       summary: List opportunities in a stage
-      description: Keyset pagination, newest first. Pass `nextCursor` back as `cursor` for the next page.
+      description: |
+        Keyset (cursor) pagination, newest first. Call without `cursor` for the first page, then pass the
+        `nextCursor` you got back as `cursor`; `nextCursor` is null on the last page. The cursor is an opaque
+        token: don't build or parse it. Unlike page/offset, pages stay stable while deals move between stages
+        (no skips or duplicates) and every page costs the same, however deep.
       parameters:
         - { $ref: '#/components/parameters/WorkspaceId' }
         - { name: stageId, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
-        - { name: cursor, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: cursor, in: query, required: false, description: 'nextCursor from the previous page', schema: { type: string }, example: aWQ6NTEyNTA4 }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
         '200':
@@ -153,7 +175,7 @@ paths:
                 type: object
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
-                  nextCursor: { type: [integer, 'null'], description: null on the last page }
+                  nextCursor: { type: [string, 'null'], description: Opaque token for the next page; null on the last page }
         '400': { $ref: '#/components/responses/BadRequest' }
 
   /bulk-moves:
@@ -288,24 +310,30 @@ components:
         ownerId: { type: string, format: uuid }
         status: { type: string, enum: [open, abandoned], default: open }
 
+    StageRef:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+
     Opportunity:
       type: object
       properties:
         id: { type: integer }
-        stageId: { type: integer }
         name: { type: string }
         valueCents: { type: integer }
         status: { $ref: '#/components/schemas/Status' }
-        ownerId: { type: string, format: uuid }
+        stage: { $ref: '#/components/schemas/StageRef' }
+        ownerId: { type: string, format: uuid, description: 'User id from the users service; this API stores only the id.' }
         version: { type: integer, description: Bumped on every change; use it with If-Match. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
       example:
         id: 1
-        stageId: 1
         name: Sharma rooftop panels
         valueCents: 500000
         status: open
+        stage: { id: 1, name: New Lead }
         ownerId: 5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c
         version: 1
         createdAt: '2026-12-20T10:15:00.000Z'

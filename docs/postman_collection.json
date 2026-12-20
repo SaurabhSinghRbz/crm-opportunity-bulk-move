@@ -96,6 +96,10 @@
     {
       "key": "filterOwnerId",
       "value": ""
+    },
+    {
+      "key": "lastSeenId",
+      "value": ""
     }
   ],
   "item": [
@@ -329,7 +333,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"id\": 2101,\n  \"stageId\": 1,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:00.000Z\"\n}"
+              "body": "{\n  \"id\": 2101,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"stage\": {\n    \"id\": 1,\n    \"name\": \"New Lead\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:00.000Z\"\n}"
             }
           ]
         },
@@ -398,7 +402,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"id\": 2102,\n  \"stageId\": 9,\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"status\": \"won\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:01.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:01.000Z\"\n}"
+              "body": "{\n  \"id\": 2102,\n  \"name\": \"Gupta battery add-on\",\n  \"valueCents\": 800000,\n  \"status\": \"won\",\n  \"stage\": {\n    \"id\": 9,\n    \"name\": \"Closed Won\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 1,\n  \"createdAt\": \"2026-12-20T10:15:01.000Z\",\n  \"updatedAt\": \"2026-12-20T10:15:01.000Z\"\n}"
             }
           ]
         },
@@ -549,7 +553,7 @@
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const o = pm.response.json();",
-                  "pm.test('version bumped and from-stage reported', () => { pm.expect(o.version).to.eql(Number(pm.collectionVariables.get('version')) + 1); pm.expect(o.fromStageId).to.exist; });",
+                  "pm.test('version bumped and transition reported', () => { pm.expect(o.version).to.eql(Number(pm.collectionVariables.get('version')) + 1); pm.expect(o.transition.from.id).to.exist; pm.expect(o.transition.to).to.eql(o.stage); });",
                   "pm.collectionVariables.set('version', o.version);"
                 ]
               }
@@ -615,7 +619,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"id\": 2101,\n  \"stageId\": 3,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 2,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:16:00.000Z\",\n  \"fromStageId\": 1\n}"
+              "body": "{\n  \"id\": 2101,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"stage\": {\n    \"id\": 3,\n    \"name\": \"Qualified\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 2,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:16:00.000Z\",\n  \"transition\": {\n    \"from\": {\n      \"id\": 1,\n      \"name\": \"New Lead\"\n    },\n    \"to\": {\n      \"id\": 3,\n      \"name\": \"Qualified\"\n    }\n  }\n}"
             }
           ]
         },
@@ -768,7 +772,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"id\": 2101,\n  \"stageId\": 10,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"lost\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 3,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:17:00.000Z\",\n  \"fromStageId\": 3\n}"
+              "body": "{\n  \"id\": 2101,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"lost\",\n  \"stage\": {\n    \"id\": 10,\n    \"name\": \"Closed Lost\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 3,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:17:00.000Z\",\n  \"transition\": {\n    \"from\": {\n      \"id\": 3,\n      \"name\": \"Qualified\"\n    },\n    \"to\": {\n      \"id\": 10,\n      \"name\": \"Closed Lost\"\n    }\n  }\n}"
             }
           ]
         },
@@ -843,7 +847,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"id\": 2101,\n  \"stageId\": 5,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 4,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:18:00.000Z\",\n  \"fromStageId\": 10\n}"
+              "body": "{\n  \"id\": 2101,\n  \"name\": \"Sharma rooftop panels\",\n  \"valueCents\": 500000,\n  \"status\": \"open\",\n  \"stage\": {\n    \"id\": 5,\n    \"name\": \"Proposal Sent\"\n  },\n  \"ownerId\": \"5f0c6a3e-2b1d-4c8e-9a7f-1d2e3f4a5b6c\",\n  \"version\": 4,\n  \"createdAt\": \"2026-12-20T10:15:00.000Z\",\n  \"updatedAt\": \"2026-12-20T10:18:00.000Z\",\n  \"transition\": {\n    \"from\": {\n      \"id\": 10,\n      \"name\": \"Closed Lost\"\n    },\n    \"to\": {\n      \"id\": 5,\n      \"name\": \"Proposal Sent\"\n    }\n  }\n}"
             }
           ]
         },
@@ -856,7 +860,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
-                  "pm.test('version unchanged', () => pm.expect(pm.response.json().version).to.eql(Number(pm.collectionVariables.get('version'))));"
+                  "pm.test('version unchanged', () => pm.expect(pm.response.json().version).to.eql(Number(pm.collectionVariables.get('version'))));",
+                  "pm.test('no transition on a no-op', () => pm.expect(pm.response.json().transition).to.eql(null));"
                 ]
               }
             }
@@ -974,7 +979,8 @@
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const page = pm.response.json();",
                   "pm.test('5 items, newest first', () => { pm.expect(page.items).to.have.length(5); pm.expect(page.items[0].id).to.be.above(page.items[4].id); });",
-                  "pm.collectionVariables.set('nextCursor', page.nextCursor ?? '');"
+                  "pm.collectionVariables.set('nextCursor', page.nextCursor ?? '');",
+                  "pm.collectionVariables.set('lastSeenId', page.items.length ? page.items[page.items.length - 1].id : '');"
                 ]
               }
             }
@@ -1004,7 +1010,8 @@
                   "description": "1–200, default 50"
                 }
               ]
-            }
+            },
+            "description": "Cursor pagination: the first call has no cursor. The response carries nextCursor, an opaque token; pass it back unchanged as ?cursor= for the next page. null means last page. Saved as nextCursor for the next request."
           },
           "response": [
             {
@@ -1039,7 +1046,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"items\": [\n    { \"id\": 1998, \"stageId\": 1, \"name\": \"Deal 1998\", \"valueCents\": 412037, \"status\": \"open\", \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\", \"version\": 1, \"createdAt\": \"2026-03-04T09:12:44.000Z\", \"updatedAt\": \"2026-05-18T16:40:02.000Z\" },\n    { \"id\": 1990, \"stageId\": 1, \"name\": \"Deal 1990\", \"valueCents\": 8820, \"status\": \"open\", \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\", \"version\": 1, \"createdAt\": \"2025-11-21T13:02:10.000Z\", \"updatedAt\": \"2026-01-09T08:55:31.000Z\" }\n  ],\n  \"nextCursor\": 1990\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": 1998,\n      \"name\": \"Deal 1998\",\n      \"valueCents\": 412037,\n      \"status\": \"open\",\n      \"stage\": {\n        \"id\": 1,\n        \"name\": \"New Lead\"\n      },\n      \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\",\n      \"version\": 1,\n      \"createdAt\": \"2026-03-04T09:12:44.000Z\",\n      \"updatedAt\": \"2026-05-18T16:40:02.000Z\"\n    },\n    {\n      \"id\": 1990,\n      \"name\": \"Deal 1990\",\n      \"valueCents\": 8820,\n      \"status\": \"open\",\n      \"stage\": {\n        \"id\": 1,\n        \"name\": \"New Lead\"\n      },\n      \"ownerId\": \"8d5e2c1a-0b7f-4e3d-9c6a-1f2e3d4c5b6a\",\n      \"version\": 1,\n      \"createdAt\": \"2025-11-21T13:02:10.000Z\",\n      \"updatedAt\": \"2026-01-09T08:55:31.000Z\"\n    }\n  ],\n  \"nextCursor\": \"aWQ6MTk5MA\"\n}"
             }
           ]
         },
@@ -1052,8 +1059,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
-                  "const cursor = Number(pm.collectionVariables.get('nextCursor'));",
-                  "pm.test('every id is below the cursor', () => pm.response.json().items.forEach(i => pm.expect(i.id).to.be.below(cursor)));"
+                  "const lastSeen = Number(pm.collectionVariables.get('lastSeenId'));",
+                  "pm.test('page 2 continues after page 1 (every id below its last)', () => pm.response.json().items.forEach(i => pm.expect(i.id).to.be.below(lastSeen)));"
                 ]
               }
             }
