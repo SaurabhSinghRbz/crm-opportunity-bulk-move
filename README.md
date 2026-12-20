@@ -39,7 +39,7 @@ npm test                               # builds, then runs against a fresh crm_t
 ## API
 
 - **Swagger UI:** http://localhost:3000/docs, served from [`docs/openapi.yaml`](docs/openapi.yaml).
-- **Postman:** import [`docs/postman_collection.json`](docs/postman_collection.json). It has 21 requests with saved example responses and test scripts that pass ids along; run it top to bottom or with the Collection Runner.
+- **Postman:** import [`docs/postman_collection.json`](docs/postman_collection.json) and the environment [`docs/postman_environment.json`](docs/postman_environment.json), then select **Bulk Move API**. It has 21 requests with saved example responses and test scripts that pass ids along; run it top to bottom or with the Collection Runner.
   - Stage ids default to a fresh database. If yours differ, edit the collection variables.
 
 Every request needs `X-Workspace-Id: <uuid>`. Seeded workspaces:
