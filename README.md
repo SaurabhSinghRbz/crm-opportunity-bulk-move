@@ -20,6 +20,8 @@ docker compose up --build
 
 This starts Postgres 18, then applies migrations, seeds the 5 small workspaces, runs the test suite (results print in the `test` service), and starts the API on `http://localhost:3000` and one worker. Postgres is exposed on host port **5433**.
 
+> This compose file is for running the take-home with one command, not a production deployment. Production would use managed Postgres, secrets from a vault, tests in CI, and separately scaled API and worker deployments.
+
 ```bash
 docker compose run --rm seed-large     # adds the 500k-opportunity workspace (~30 s)
 docker compose run --rm test           # re-run the tests
