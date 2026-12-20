@@ -2,9 +2,11 @@
 #   postgres → migrate → seed (small) → test (prints results) ; api + worker stay up on :3000
 # docker compose run --rm seed-large   adds the 500k workspace for benchmarks
 
+name: crm-opportunity-bulk-move
+
 x-app: &app
   build: .
-  image: highlevel-bulk-move
+  image: crm-opportunity-bulk-move
   environment:
     DATABASE_URL: postgres://postgres:postgres@postgres:5432/crm
     TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/crm_test

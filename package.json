@@ -1,5 +1,5 @@
 {
-  "name": "highlevel-bulk-move",
+  "name": "crm-opportunity-bulk-move",
   "version": "1.0.0",
   "private": true,
   "description": "CRM opportunities with an idempotent, resumable, tenant-fair bulk stage move",
